@@ -25,6 +25,10 @@ import { MindMapContext, type MindMapActions } from "./MindMapContext";
 import { getPreset, mindMapPresets, type LayoutDirection } from "../../lib/mindmapPresets";
 import { branchColorMap, buildTree, descendantsOf, layoutTree } from "../../lib/mindmapLayout";
 import OutlinePanel, { type OutlineRow } from "./OutlinePanel";
+import NodeActionBar from "./NodeActionBar";
+import NodeEditPanel, { type NodeEditPanelHandle } from "./NodeEditPanel";
+import NodeStyleSheet from "./NodeStyleSheet";
+import { fileToCompressedDataUrl } from "../../lib/compressImage";
 
 type FlowNode = Node<MindMapNodeData, MindNodeKind>;
 type Snapshot = { nodes: FlowNode[]; edges: Edge[] };
@@ -51,7 +55,7 @@ function makeNode(
       position,
       width: 200,
       height: 140,
-      data: { text: "", color: memoColor, memo: "", attachments: [], fontSize: 14, opacity: 1, autoEdit: true },
+      data: { text: "", color: memoColor, memo: "", attachments: [], fontSize: 14, opacity: 1 },
     };
   }
   return {
@@ -60,7 +64,7 @@ function makeNode(
     position,
     // 내용은 비워 두고 '새 노드'는 플레이스홀더로만 보여준다.
     // (기본값을 넣어두면 입력 전에 지워야 해서 번거롭다)
-    data: { text: "", color: bookmarkColor, memo: "", attachments: [], level, autoEdit: true },
+    data: { text: "", color: bookmarkColor, memo: "", attachments: [], level },
   };
 }
 
@@ -156,7 +160,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const updateMindMap = useLibraryStore((s) => s.updateMindMap);
   const bookmarkPalette = useLibraryStore((s) => s.bookmarkPalette);
   const memoPalette = useLibraryStore((s) => s.memoPalette);
-  const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
+  const { screenToFlowPosition, fitView, setCenter, getZoom } = useReactFlow();
   const preset = getPreset(mindMap?.layoutPreset);
 
   const nodeKindLookup = useMemo(() => {
@@ -223,6 +227,22 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const lastLevelRef = useRef<NodeLevel>("medium");
 
   const [showOutline, setShowOutline] = useState(false);
+
+  // ── 글쓰기 · 하단 막대 ──
+  const editPanelRef = useRef<NodeEditPanelHandle>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingRef = useRef<string | null>(null);
+  const [editSession, setEditSession] = useState<string | null>(null);
+  // 입력 중인 글 — 노드에 바로 보여준다
+  const [editingText, setEditingText] = useState("");
+  // 방금 만든 노드 → 만들 때의 실행취소 기록 길이 (빈 채로 끝나면 기록째 지운다)
+  const newNodesRef = useRef<Map<string, number>>(new Map());
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; undo: boolean; key: number } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const photoTargetRef = useRef<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [zen, setZen] = useState(false);
 
@@ -417,12 +437,16 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         eds
       )
     );
+    beginEdit(child, true);
+    showToast("노드를 추가했어요");
   }
 
   function addStandalone(kind: MindNodeKind, position: { x: number; y: number }) {
     pushHistory(snapshotNow());
     const node = makeNode(kind, position, randomFrom(bookmarkPalette), randomFrom(memoPalette), lastLevelRef.current);
     setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), { ...node, selected: true }]);
+    beginEdit(node, true);
+    showToast("노드를 추가했어요");
   }
 
   // 형제 노드: 같은 부모 아래, 지금 노드 바로 옆(아래)에 만든다
@@ -464,6 +488,8 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         eds
       )
     );
+    beginEdit(sibling, true);
+    showToast("노드를 추가했어요");
   }
 
   function toggleCollapse(id: string) {
@@ -545,6 +571,117 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   function toggleZen() {
     setZen((v) => !v);
     window.setTimeout(() => void fitView({ duration: 300, padding: 0.2 }), 120);
+  }
+
+  function showToast(text: string, undo = true) {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ text, undo, key: Date.now() });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
+  }
+
+  /** 글쓰는 노드가 키보드 위, 화면 위쪽에 보이도록 옮긴다 */
+  function panToEdit(node: FlowNode) {
+    const w = node.measured?.width ?? node.width ?? 160;
+    const h = node.measured?.height ?? node.height ?? 60;
+    const zoom = Math.max(getZoom(), 0.9);
+    const wrapH = canvasRef.current?.clientHeight ?? 600;
+    void setCenter(node.position.x + w / 2, node.position.y + h / 2 + (wrapH * 0.2) / zoom, {
+      zoom,
+      duration: 300,
+    });
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!zen && r && (r.top > 120 || r.bottom < 200)) {
+      canvasRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }
+
+  /** 하단 글쓰기 창 열기 — 버튼을 누른 그 순간에 포커스해야 휴대폰 키보드가 올라온다 */
+  function beginEdit(node: FlowNode, isNew = false) {
+    editPanelRef.current?.focusNow();
+    if (isNew) newNodesRef.current.set(node.id, historyRef.current.length);
+    editingRef.current = node.id;
+    setEditingId(node.id);
+    setEditingText(node.data.text);
+    setEditSession(`${node.id}:${Date.now()}`);
+    setStyleOpen(false);
+    panToEdit(node);
+  }
+
+  function startEdit(id: string) {
+    const node = nodes.find((n) => n.id === id);
+    if (node) beginEdit(node);
+  }
+
+  function closeEditor(keepKeyboard = false) {
+    editingRef.current = null;
+    setEditingId(null);
+    setEditSession(null);
+    if (!keepKeyboard) (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+
+  /** 기록 없이 노드를 지운다 (빈 채로 끝난 새 노드) — 만들 때 남긴 실행취소 기록도 함께 뺀다 */
+  function discardNewNode(id: string) {
+    const historyLen = newNodesRef.current.get(id);
+    newNodesRef.current.delete(id);
+    if (historyLen !== undefined && historyRef.current.length === historyLen) historyRef.current.pop();
+    setNodes((nds) => nds.filter((n) => n.id !== id));
+    setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
+  }
+
+  /** 글쓰기 끝. 글을 하나도 안 쓴 새 노드는 지운다. 반환값: 노드가 남았는지 */
+  function finishEdit(text: string, keepKeyboard = false): boolean {
+    const id = editingRef.current;
+    if (!id) return false;
+    closeEditor(keepKeyboard);
+    const isNew = newNodesRef.current.has(id);
+    if (isNew && !text.trim()) {
+      discardNewNode(id);
+      showToast("빈 노드는 지웠어요", false);
+      return false;
+    }
+    newNodesRef.current.delete(id);
+    const node = latestRef.current.nodes.find((n) => n.id === id);
+    if (node && node.data.text !== text) updateNodeData(id, { text });
+    return true;
+  }
+
+  function cancelEdit() {
+    const id = editingRef.current;
+    if (!id) return;
+    closeEditor();
+    if (newNodesRef.current.has(id)) discardNewNode(id);
+  }
+
+  /** 지금 글을 저장하고 같은 단계 노드를 이어서 만든다 (키보드는 그대로) */
+  function editNext(text: string) {
+    const id = editingRef.current;
+    if (!id) return;
+    if (finishEdit(text, true)) addSibling(id);
+    else closeEditor();
+  }
+
+  function undoFromToast() {
+    if (editingRef.current) {
+      newNodesRef.current.delete(editingRef.current);
+      closeEditor();
+    }
+    setToast(null);
+    undo();
+  }
+
+  function pickPhoto(id: string) {
+    photoTargetRef.current = id;
+    photoInputRef.current?.click();
+  }
+
+  async function handlePhoto(file: File) {
+    const id = photoTargetRef.current;
+    if (!id) return;
+    try {
+      updateNodeData(id, { photoUrl: await fileToCompressedDataUrl(file) });
+    } catch {
+      showToast("사진을 불러오지 못했어요", false);
+    }
   }
 
   // 상단 버튼: 선택된 노드가 있으면 연결 생성, 없으면 단독 생성
@@ -775,8 +912,9 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
 
   const actions: MindMapActions = {
     updateNodeData,
-    addChild,
-    addSibling,
+    startEdit,
+    editingId,
+    editingText,
     toggleCollapse,
     foldInfo,
     deleteNode,
@@ -815,6 +953,12 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
     [edges, hiddenIds, preset.handwritten, branchColors]
   );
 
+  const selectedNodes = nodes.filter((n) => n.selected);
+  const selectedNode = selectedNodes.length === 1 ? selectedNodes[0] : null;
+  const editingNode = editingId ? nodes.find((n) => n.id === editingId) : undefined;
+  const showActionBar =
+    !!selectedNode && !editingId && !isDraggingNode && !styleOpen && !showOutline && !hiddenIds.has(selectedNode.id);
+
   const toolBtn =
     "rounded border border-stone-300 bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm active:scale-95";
 
@@ -826,6 +970,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
             ? "sketch-board sketch-theme border-stone-300"
             : "paper-texture border-stone-300"
         }`}
+        ref={canvasRef}
         onPointerDown={handleMindmapPointerDown}
         onPointerUp={cancelDetachArm}
         onPointerLeave={cancelDetachArm}
@@ -874,9 +1019,10 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
           </div>
           {showHelp && (
             <p className="max-w-xs rounded bg-white/90 p-2 text-xs leading-relaxed text-stone-500 shadow-sm">
-              노드 더블클릭/꾹 누르면 수정 · 노드 위 <b>+</b> 하위 노드, <b>+↓</b> 형제 노드 · 노드 옆
-              동그라미로 가지 접기/펼치기 · 꾹 눌러 끌어 쓰레기통에 놓으면 삭제 · 키보드: Tab=하위,
-              Enter=형제, Delete=삭제, Ctrl+Z=실행취소
+              노드를 누르면 아래에 <b>하위 추가 · 같은 단계 · 글 수정 · 꾸미기 · 사진 · 삭제</b>{" "}
+              막대가 떠요 · 글은 키보드 위 넓은 창에서 쓰고, 아무것도 안 쓴 새 노드는 자동으로 지워져요 ·
+              노드 옆 동그라미로 가지 접기 · 1.5초 꾹 눌렀다 끌면 가지에서 떼기 · 키보드: Tab=하위,
+              Enter=같은 단계, Delete=삭제, Ctrl+Z=실행취소
             </p>
           )}
         </div>
@@ -910,7 +1056,13 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
               )
             );
           }}
-          onNodeClick={(_, node) => selectNode(node.id)}
+          onNodeClick={(_, node) => {
+            if (editingRef.current && editingRef.current !== node.id) editPanelRef.current?.commit();
+            selectNode(node.id);
+          }}
+          onPaneClick={() => {
+            if (editingRef.current) editPanelRef.current?.commit();
+          }}
           onNodeDragStart={handleNodeDragStart}
           onNodeDrag={handleNodeDrag}
           onNodeDragStop={handleNodeDragStop}
@@ -920,7 +1072,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
           fitView
         >
           <Background />
-          <Controls />
+          <Controls position="top-right" />
           <MiniMap />
         </ReactFlow>
 
@@ -931,18 +1083,88 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         {/* 좌측 하단: 실행취소/다시실행 물리 버튼 (Ctrl+Z / Ctrl+Shift+Z 보조) */}
         <button
           onClick={undo}
-          className="nodrag absolute bottom-6 left-6 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100"
+          className={`nodrag absolute ${showActionBar && zen ? "bottom-24" : "bottom-6"} left-6 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
           title="실행취소 (Ctrl+Z)"
         >
           ↩︎
         </button>
         <button
           onClick={redo}
-          className="nodrag absolute bottom-6 left-20 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100"
+          className={`nodrag absolute ${showActionBar && zen ? "bottom-24" : "bottom-6"} left-20 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
           title="다시실행 (Ctrl+Shift+Z)"
         >
           ↪︎
         </button>
+
+        {/* 선택한 노드의 하단 막대 */}
+        {showActionBar && selectedNode && (
+          <NodeActionBar
+            isMemo={selectedNode.type === "memo"}
+            hasPhoto={!!selectedNode.data.photoUrl}
+            onAddChild={() => addChild(selectedNode.id)}
+            onAddSibling={() => addSibling(selectedNode.id)}
+            onEdit={() => beginEdit(selectedNode)}
+            onStyle={() => setStyleOpen(true)}
+            onPhoto={() => pickPhoto(selectedNode.id)}
+            onDelete={() => {
+              deleteNode(selectedNode.id);
+              showToast("노드를 삭제했어요");
+            }}
+          />
+        )}
+
+        {styleOpen && selectedNode && (
+          <NodeStyleSheet
+            data={selectedNode.data}
+            isMemo={selectedNode.type === "memo"}
+            onChange={(patch) => updateNodeData(selectedNode.id, patch)}
+            onClose={() => setStyleOpen(false)}
+          />
+        )}
+
+        {/* 키보드 위 글쓰기 창 — 키보드를 바로 띄우려고 항상 그려 둔다 */}
+        <NodeEditPanel
+          ref={editPanelRef}
+          open={!!editingId}
+          sessionKey={editSession}
+          initialText={editingNode?.data.text ?? ""}
+          isMemo={editingNode?.type === "memo"}
+          onDone={(text) => finishEdit(text)}
+          onNext={editNext}
+          onDraft={setEditingText}
+          onCancel={cancelEdit}
+        />
+
+        {/* 추가 · 삭제 직후 3초간 실행취소 */}
+        {toast && (
+          <div
+            key={toast.key}
+            role="status"
+            className="mm-toast nodrag fixed left-1/2 z-[57] flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-stone-900/90 py-2 pl-4 pr-2 text-sm text-white shadow-lg"
+            style={{ top: "calc(14px + env(safe-area-inset-top, 0px))" }}
+          >
+            <span>{toast.text}</span>
+            {toast.undo ? (
+              <button onClick={undoFromToast} className="h-8 rounded-full bg-white/15 px-3 font-semibold text-emerald-300">
+                실행취소
+              </button>
+            ) : (
+              <span className="w-2" />
+            )}
+          </div>
+        )}
+
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handlePhoto(f);
+            e.target.value = "";
+          }}
+        />
 
         {/* 하단 중앙 쓰레기통: 노드를 여기로 끌어다 놓으면 삭제 */}
         {isDraggingNode && (

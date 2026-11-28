@@ -1,15 +1,18 @@
 import { createContext, useContext } from "react";
-import type { MindMapNodeData, MindNodeKind } from "../../types";
+import type { MindMapNodeData } from "../../types";
 
 export interface MindMapActions {
   updateNodeData: (id: string, patch: Partial<MindMapNodeData>) => void;
-  addChild: (parentId: string, kind?: MindNodeKind) => void;
-  /** 같은 부모 아래에 형제 노드 추가 */
-  addSibling: (id: string) => void;
   /** 가지 접기/펼치기 */
   toggleCollapse: (id: string) => void;
   /** 자식 수와, 접혔을 때 숨겨진 자손 수 */
   foldInfo: (id: string) => { children: number; hidden: number };
+  /** 하단 글쓰기 창을 열어 이 노드의 글을 편집 */
+  startEdit: (id: string) => void;
+  /** 지금 글을 쓰고 있는 노드 */
+  editingId: string | null;
+  /** 입력 중인 글 (노드에 미리 보여주기용) */
+  editingText: string;
   deleteNode: (id: string) => void;
   deleteEdge: (id: string) => void;
   clearSelection: () => void;

@@ -238,3 +238,86 @@ export function branchColorMap(tree: Tree): Map<string, string> {
   }
   return colors;
 }
+
+export interface PushBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hidden?: boolean;
+}
+
+const PUSH_GAP = 14;
+
+/**
+ * 노드가 커져서 이웃과 겹치면 이웃을 밀어낸다.
+ * 겹친 깊이가 얕은 방향(가로 또는 세로)으로 밀고, 밀린 노드는 자기 하위 가지를 데리고 간다.
+ * 밀린 노드가 또 다른 노드와 겹치면 이어서 밀어낸다(연쇄). 커진 노드의 조상은 밀지 않는다.
+ * 반환값: 위치가 바뀐 노드의 새 좌표.
+ */
+export function pushOverlaps(
+  boxes: PushBox[],
+  startIds: string[],
+  tree: Pick<Tree, "children" | "parent">,
+  direction: LayoutDirection = "right"
+): Map<string, { x: number; y: number }> {
+  const byId = new Map(boxes.map((b) => [b.id, { ...b }]));
+  const moved = new Map<string, { x: number; y: number }>();
+  const queue = [...startIds];
+  let guard = 0;
+
+  const ancestorsOf = (id: string) => {
+    const set = new Set<string>();
+    for (let p = tree.parent.get(id); p && !set.has(p); p = tree.parent.get(p)) set.add(p);
+    return set;
+  };
+
+  while (queue.length && guard < 300) {
+    guard += 1;
+    const a = byId.get(queue.shift()!);
+    if (!a || a.hidden) continue;
+    const protectedIds = ancestorsOf(a.id);
+    protectedIds.add(a.id);
+    const ownBranch = new Set(descendantsOf(a.id, tree.children));
+
+    for (const b of byId.values()) {
+      if (b.id === a.id || b.hidden || protectedIds.has(b.id)) continue;
+      const overlap =
+        a.x < b.x + b.w + PUSH_GAP &&
+        b.x < a.x + a.w + PUSH_GAP &&
+        a.y < b.y + b.h + PUSH_GAP &&
+        b.y < a.y + a.h + PUSH_GAP;
+      if (!overlap) continue;
+
+      // 겹친 깊이 — b를 a 반대쪽으로 얼마나 밀어야 떨어지는지
+      const right = b.x + b.w / 2 >= a.x + a.w / 2;
+      const below = b.y + b.h / 2 >= a.y + a.h / 2;
+      const px = right ? a.x + a.w + PUSH_GAP - b.x : -(b.x + b.w + PUSH_GAP - a.x);
+      const py = below ? a.y + a.h + PUSH_GAP - b.y : -(b.y + b.h + PUSH_GAP - a.y);
+      // 커진 노드의 하위 가지는 가지가 뻗는 방향으로 민다 (가로 배치면 오른쪽, 세로 배치면 아래)
+      let dx: number;
+      let dy: number;
+      if (ownBranch.has(b.id)) {
+        dx = direction === "down" ? 0 : Math.max(0, a.x + a.w + PUSH_GAP * 2 - b.x);
+        dy = direction === "down" ? Math.max(0, a.y + a.h + PUSH_GAP * 2 - b.y) : 0;
+        if (!dx && !dy) continue;
+      } else {
+        dx = Math.abs(px) < Math.abs(py) ? px : 0;
+        dy = dx === 0 ? py : 0;
+      }
+
+      // b와 그 하위 가지를 함께 옮긴다 (커진 노드와 그 조상은 제외)
+      const group = [b.id, ...descendantsOf(b.id, tree.children)].filter((id) => !protectedIds.has(id));
+      for (const id of group) {
+        const n = byId.get(id);
+        if (!n) continue;
+        n.x += dx;
+        n.y += dy;
+        moved.set(id, { x: n.x, y: n.y });
+        if (!n.hidden) queue.push(id);
+      }
+    }
+  }
+  return moved;
+}

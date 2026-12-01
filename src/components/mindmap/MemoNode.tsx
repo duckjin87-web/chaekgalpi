@@ -1,6 +1,7 @@
 import { Handle, Position, NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import type { MindMapNodeData } from "../../types";
 import { useMindMapActions } from "./MindMapContext";
+import { IMPORTANT_BORDER } from "../../theme";
 
 type MemoFlowNode = Node<MindMapNodeData, "memo">;
 
@@ -33,7 +34,7 @@ export default function MemoNode({ id, data, selected }: NodeProps<MemoFlowNode>
           backgroundColor: data.color,
           opacity,
           boxShadow: "2px 3px 6px rgba(0,0,0,0.18)",
-          outline: selected ? "2px solid #57534e" : "none",
+          outline: data.important ? `3px solid ${IMPORTANT_BORDER}` : selected ? "2px solid #57534e" : "none",
         }}
         onDoubleClick={(e) => {
           e.stopPropagation();

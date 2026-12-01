@@ -1,5 +1,5 @@
 import type { MindMapNodeData, NodeLevel } from "../../types";
-import { nodeLevelOrder, nodeLevelStyle } from "../../theme";
+import { IMPORTANT_BORDER, IMPORTANT_COLOR, nodeLevelOrder, nodeLevelStyle } from "../../theme";
 import { useLibraryStore } from "../../store/useLibraryStore";
 
 /** 글 앞에 붙이는 마커 (우선순위 · 상태 표시) */
@@ -9,11 +9,15 @@ interface NodeStyleSheetProps {
   data: MindMapNodeData;
   isMemo: boolean;
   onChange: (patch: Partial<MindMapNodeData>) => void;
+  /** 손으로 조절한 크기를 풀고 글에 맞춰 자동으로 */
+  onAutoSize: () => void;
   onClose: () => void;
 }
 
 /** 꾸미기 — 색 · 크기 · 마커 · 사진 삭제 (바텀시트) */
-export default function NodeStyleSheet({ data, isMemo, onChange, onClose }: NodeStyleSheetProps) {
+export default function NodeStyleSheet({ data, isMemo, onChange, onAutoSize, onClose }: NodeStyleSheetProps) {
+  // 중요 노드는 바탕이 형광색이라, 고른 색은 중요를 풀었을 때 돌아갈 색(prevColor)이다
+  const baseColor = data.important ? data.prevColor : data.color;
   const bookmarkPalette = useLibraryStore((s) => s.bookmarkPalette);
   const memoPalette = useLibraryStore((s) => s.memoPalette);
   const reshuffleBookmark = useLibraryStore((s) => s.reshuffleBookmarkPalette);
@@ -35,16 +39,46 @@ export default function NodeStyleSheet({ data, isMemo, onChange, onClose }: Node
           </button>
         </div>
 
-        <p className="mb-2 text-xs font-semibold text-stone-500">색</p>
+        {/* 중요 — 밝은 바탕 + 빨간 테두리. 해제하면 원래 색으로 */}
+        <button
+          onClick={() =>
+            onChange(
+              data.important
+                ? { important: false, color: data.prevColor ?? data.color, prevColor: undefined }
+                : { important: true, prevColor: data.color, color: IMPORTANT_COLOR }
+            )
+          }
+          aria-pressed={!!data.important}
+          className="mb-4 flex h-12 w-full items-center gap-3 rounded-xl px-4 text-left text-sm font-semibold"
+          style={
+            data.important
+              ? { background: IMPORTANT_COLOR, border: `3px solid ${IMPORTANT_BORDER}`, color: "#7f1d1d" }
+              : { background: "#f5f5f4", border: "3px solid transparent", color: "#44403c" }
+          }
+        >
+          <span
+            className="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs font-black text-white"
+            style={{ background: IMPORTANT_BORDER }}
+            aria-hidden="true"
+          >
+            !
+          </span>
+          <span className="flex-1">중요</span>
+          <span className="text-xs font-medium opacity-70">{data.important ? "켜짐 · 누르면 해제" : "꺼짐"}</span>
+        </button>
+
+        <p className="mb-2 text-xs font-semibold text-stone-500">
+          색{data.important ? " (중요를 해제하면 이 색으로)" : ""}
+        </p>
         <div className="flex items-center gap-2.5">
           {palette.map((color) => (
             <button
               key={color}
-              onClick={() => onChange({ color })}
+              onClick={() => onChange(data.important ? { prevColor: color } : { color })}
               aria-label={`색 ${color}`}
-              aria-pressed={data.color === color}
+              aria-pressed={baseColor === color}
               className={`h-10 w-10 rounded-full ring-2 ring-offset-2 ${
-                data.color === color ? "ring-stone-800" : "ring-transparent"
+                baseColor === color ? "ring-stone-800" : "ring-transparent"
               }`}
               style={{ backgroundColor: color }}
             />
@@ -121,6 +155,15 @@ export default function NodeStyleSheet({ data, isMemo, onChange, onClose }: Node
               ))}
             </div>
           </>
+        )}
+
+        {!isMemo && data.manualSize && (
+          <button
+            onClick={onAutoSize}
+            className="mt-4 h-11 w-full rounded-xl bg-stone-100 text-sm font-semibold text-stone-700"
+          >
+            크기 자동 맞춤 (글에 맞게)
+          </button>
         )}
 
         {data.photoUrl && (

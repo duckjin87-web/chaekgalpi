@@ -27,6 +27,13 @@ export function shuffleBookmarkPalette(): string[] {
   return pickRandomUnique(bookmarkColorPool, 5);
 }
 
+/** '중요' 노드: 밝은 형광 바탕 + 빨간 테두리 */
+export const IMPORTANT_COLOR = "#FFF59D";
+export const IMPORTANT_BORDER = "#E53935";
+
+/** 글에 맞춰 자동으로 커지는 노드의 최대 폭 (넘으면 줄바꿈해서 아래로 늘어난다) */
+export const nodeMaxWidth = { title: 320, major: 280, medium: 240, minor: 220 } as const;
+
 /** 제목/대/중/소 주제별 표시 스타일 */
 export const nodeLevelStyle: Record<
   NodeLevel,

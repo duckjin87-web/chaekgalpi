@@ -69,6 +69,12 @@ export interface MindMapNodeData extends Record<string, unknown> {
   collapsed?: boolean;
   /** 마커(⭐ ❗ 등) — 글 앞에 붙는 표시 */
   marker?: string;
+  /** 중요 표시 — 밝은 바탕 + 빨간 테두리 */
+  important?: boolean;
+  /** 중요 표시 전의 색 (해제하면 되돌린다) */
+  prevColor?: string;
+  /** 크기를 손으로 조절했는지 — 아니면 글에 맞춰 자동으로 커진다 */
+  manualSize?: boolean;
 }
 
 export interface MindMapNode {

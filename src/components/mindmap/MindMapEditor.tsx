@@ -23,7 +23,7 @@ import TapeEdge from "./TapeEdge";
 import SketchEdge from "./SketchEdge";
 import { MindMapContext, type MindMapActions } from "./MindMapContext";
 import { getPreset, mindMapPresets, type LayoutDirection } from "../../lib/mindmapPresets";
-import { branchColorMap, buildTree, descendantsOf, layoutTree } from "../../lib/mindmapLayout";
+import { branchColorMap, buildTree, descendantsOf, layoutTree, pushOverlaps } from "../../lib/mindmapLayout";
 import OutlinePanel, { type OutlineRow } from "./OutlinePanel";
 import NodeActionBar from "./NodeActionBar";
 import NodeEditPanel, { type NodeEditPanelHandle } from "./NodeEditPanel";
@@ -66,6 +66,11 @@ function makeNode(
     // (기본값을 넣어두면 입력 전에 지워야 해서 번거롭다)
     data: { text: "", color: bookmarkColor, memo: "", attachments: [], level },
   };
+}
+
+/** 크기를 저장해 두는 노드: 메모(포스트잇)와 손으로 크기를 조절한 노드 */
+function keepsSize(n: { type?: string; data: MindMapNodeData }): boolean {
+  return n.type === "memo" || !!n.data.manualSize;
 }
 
 function randomFrom(arr: string[]): string {
@@ -175,8 +180,9 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         id: n.id,
         type: (n.type ?? "bookmark") as MindNodeKind,
         position: n.position,
-        ...(n.width ? { width: n.width } : {}),
-        ...(n.height ? { height: n.height } : {}),
+        // 일반 노드는 글에 맞춰 자동 크기 — 손으로 조절한 노드와 메모만 저장된 크기를 쓴다
+        ...(keepsSize(n) && n.width ? { width: n.width } : {}),
+        ...(keepsSize(n) && n.height ? { height: n.height } : {}),
         data: n.data,
       })),
     [mindMap?.id]
@@ -270,6 +276,15 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
     }
     return hidden;
   }, [collapsedKey, tree]);
+  // 노드 크기 변화 처리(밀어내기)에서 최신 트리를 쓰기 위한 참조
+  const sizeRef = useRef<Map<string, { width: number; height: number }>>(new Map());
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const hiddenIdsRef = useRef(hiddenIds);
+  hiddenIdsRef.current = hiddenIds;
+  const presetDirRef = useRef(preset.direction);
+  presetDirRef.current = preset.direction;
+
   const branchColors = useMemo(
     () => (preset.rainbow ? branchColorMap(tree) : null),
     [preset.rainbow, tree]
@@ -354,8 +369,8 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         id: n.id,
         type: (n.type ?? "bookmark") as MindNodeKind,
         position: n.position,
-        width: n.width ?? n.measured?.width,
-        height: n.height ?? n.measured?.height,
+        width: keepsSize(n) ? n.width ?? n.measured?.width : undefined,
+        height: keepsSize(n) ? n.height ?? n.measured?.height : undefined,
         data: n.data,
       })),
       edges: edgesArg.map((e) => ({ id: e.id, source: e.source, target: e.target })),
@@ -395,6 +410,36 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
     }
     if (changes.some((c) => c.type === "remove")) pushHistory(snapshotNow());
     onNodesChangeBase(changes);
+
+    // 글이 늘어 노드가 커지면 겹치는 이웃 노드를 밀어낸다.
+    // 처음 그려질 때의 크기는 기록만 하고(열자마자 배치가 바뀌지 않게), 그 뒤 커질 때만 민다.
+    const grown: string[] = [];
+    for (const c of changes) {
+      if (c.type !== "dimensions" || !c.dimensions) continue;
+      const prev = sizeRef.current.get(c.id);
+      sizeRef.current.set(c.id, c.dimensions);
+      if (prev && (c.dimensions.width > prev.width + 1 || c.dimensions.height > prev.height + 1)) grown.push(c.id);
+    }
+    if (grown.length && !isDraggingNode) {
+      requestAnimationFrame(() => {
+        setNodes((nds) => {
+          const moved = pushOverlaps(
+            nds.map((n) => ({
+              id: n.id,
+              x: n.position.x,
+              y: n.position.y,
+              w: n.measured?.width ?? n.width ?? 160,
+              h: n.measured?.height ?? n.height ?? 60,
+              hidden: hiddenIdsRef.current.has(n.id),
+            })),
+            grown,
+            treeRef.current,
+            presetDirRef.current
+          );
+          return moved.size ? nds.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n)) : nds;
+        });
+      });
+    }
   }
 
   function selectNode(id: string) {
@@ -1118,6 +1163,16 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
             data={selectedNode.data}
             isMemo={selectedNode.type === "memo"}
             onChange={(patch) => updateNodeData(selectedNode.id, patch)}
+            onAutoSize={() => {
+              pushHistory(snapshotNow());
+              setNodes((nds) =>
+                nds.map((n) =>
+                  n.id === selectedNode.id
+                    ? { ...n, width: undefined, height: undefined, data: { ...n.data, manualSize: false } }
+                    : n
+                )
+              );
+            }}
             onClose={() => setStyleOpen(false)}
           />
         )}

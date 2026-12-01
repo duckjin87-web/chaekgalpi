@@ -255,11 +255,15 @@ async function yes24Detail(goodsNo: string): Promise<BookResult | null> {
   const text = stripTags(html.replace(/<script[\s\S]*?<\/script>/gi, " ")).replace(/\s+/g, " ");
   const author =
     metaContent(html, "author") ??
+    byClass(html, ["gd_auth", "info_auth", "auth", "author"]) ??
     text.match(/(?:저자|지은이)\s*[:：]?\s*([^|·,\n]{1,40}?)\s*(?:저|지음|글|\||출판사|$)/)?.[1]?.trim() ??
     "";
-  const publisher = text.match(/출판사\s*[:：]?\s*([^|·,\n]{1,30}?)\s*(?:\||발행|출간|$)/)?.[1]?.trim();
+  const publisher = extractPublisher(html, text);
   const isbn = html.match(/97[89]\d{10}/)?.[0];
   const pageMatch = text.match(/(\d{2,4})\s*쪽/);
+  const dateMatch =
+    text.match(/(?:출간일|발행일|출판일)\s*[:：]?\s*(\d{4})\s*[년.\-]\s*(\d{1,2})\s*[월.\-]\s*(\d{1,2})/) ??
+    html.match(/"datePublished"\s*:\s*"(\d{4})-(\d{2})-(\d{2})/);
 
   return {
     title,
@@ -268,8 +272,43 @@ async function yes24Detail(goodsNo: string): Promise<BookResult | null> {
     isbn,
     publisher: publisher || undefined,
     pageCount: pageMatch ? Number(pageMatch[1]) : undefined,
+    publishedDate: dateMatch
+      ? `${dateMatch[1]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[3].padStart(2, "0")}`
+      : undefined,
     description: metaContent(html, "og:description"),
   };
+}
+
+/** class 이름에 key가 들어간 요소의 첫 글 (링크 안 글 포함) */
+function byClass(html: string, keys: string[]): string | undefined {
+  for (const k of keys) {
+    const re = new RegExp(
+      `class=["'][^"']*\\b${k}\\b[^"']*["'][^>]*>\\s*(?:<[^>]+>\\s*)*([^<]{1,60})`,
+      "i"
+    );
+    const v = html.match(re)?.[1];
+    const clean = v ? stripTags(v).replace(/\s+/g, " ").trim() : "";
+    if (clean && !/^(저자|출판사|더보기)$/.test(clean)) return clean;
+  }
+  return undefined;
+}
+
+/**
+ * 출판사 — YES24 화면 구조가 바뀌어도 하나는 걸리도록 여러 방법을 차례로 시도한다.
+ * 구조화 데이터(JSON-LD) → 출판사 전용 class → '출판사/펴낸곳' 글자 옆 값.
+ */
+function extractPublisher(html: string, text: string): string | undefined {
+  const ld =
+    html.match(/"publisher"\s*:\s*\{[^}]*?"name"\s*:\s*"([^"]{1,60})"/)?.[1] ??
+    html.match(/"publisher"\s*:\s*"([^"]{1,60})"/)?.[1];
+  if (ld) return stripTags(ld).trim();
+  const meta = metaContent(html, "books:publisher") ?? metaContent(html, "publisher");
+  if (meta) return meta;
+  const cls = byClass(html, ["gd_pub", "info_pub", "pub", "publisher"]);
+  if (cls) return cls;
+  return text
+    .match(/(?:출판사|펴낸곳|발행처)\s*[:：]?\s*([^|·,\n]{1,30}?)\s*(?:\||발행|출간|출판일|발행일|$)/)?.[1]
+    ?.trim();
 }
 
 async function fromYes24Details(nos: string[]): Promise<BookResult[]> {
@@ -306,7 +345,8 @@ export default async function handler(req: any, res: any) {
     ? fromAladin({ q, isbn, maxResults, ttbkey })
     : Promise.reject(new Error("ALADIN_TTB_KEY 없음"));
   const googleP = fromGoogle({ q, isbn, maxResults });
-  const yes24P = isbn ? Promise.resolve<string[]>([]) : yes24GoodsNos(q, maxResults);
+  // ISBN 조회도 YES24로 한 번 더 — 알라딘이 안 될 때 출판사 · 페이지수를 채우는 마지막 길
+  const yes24P = yes24GoodsNos(isbn || q, isbn ? 2 : maxResults);
 
   const [aladin, google, yes24] = await Promise.allSettled([aladinP, googleP, yes24P]);
 
@@ -336,25 +376,48 @@ export default async function handler(req: any, res: any) {
     debug.google = errMsg(google.reason);
   }
 
-  if (!isbn) {
-    if (yes24.status === "fulfilled") {
-      debug.yes24 = `${yes24.value.length}건`;
-      if (!results.length && yes24.value.length) {
-        try {
-          results = await fromYes24Details(yes24.value);
+  if (yes24.status === "fulfilled") {
+    debug.yes24 = `${yes24.value.length}건`;
+    // 결과가 없거나, ISBN 조회인데 출판사가 비어 있으면 YES24 상세로 채운다
+    const needFill = isbn && results.length > 0 && !results[0].publisher;
+    if ((!results.length || needFill) && yes24.value.length) {
+      try {
+        let found = await fromYes24Details(yes24.value);
+        if (isbn) found = found.filter((b) => !b.isbn || b.isbn === isbn);
+        if (!results.length) {
+          results = found;
           if (results.length) source = "yes24";
           else debug.yes24 = "상세 파싱 0건";
-        } catch (err) {
-          debug.yes24 = errMsg(err);
+        } else if (found[0]) {
+          results[0] = {
+            ...results[0],
+            publisher: results[0].publisher ?? found[0].publisher,
+            pageCount: results[0].pageCount ?? found[0].pageCount,
+            publishedDate: results[0].publishedDate ?? found[0].publishedDate,
+          };
+          debug.yes24 = "출판사 보충";
         }
+      } catch (err) {
+        debug.yes24 = errMsg(err);
       }
-    } else {
-      failures += 1;
-      debug.yes24 = errMsg(yes24.reason);
     }
+  } else {
+    failures += 1;
+    debug.yes24 = errMsg(yes24.reason);
   }
 
-  const providers = isbn ? 2 : 3;
+  // 고른 결과에 출판사가 없으면, 다른 곳에서 같은 ISBN으로 찾은 출판사로 채운다
+  const others = [aladin, google]
+    .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+    .filter((b) => b.isbn && b.publisher);
+  results = results.map((b) => {
+    if (b.publisher || !b.isbn) return b;
+    const twin = others.find((o) => o.isbn === b.isbn);
+    return twin ? { ...b, publisher: twin.publisher } : b;
+  });
+  debug.publisher = `${results.filter((b) => b.publisher).length}/${results.length}건`;
+
+  const providers = 3;
   if (!results.length && failures === providers) {
     // 전부 통신 실패 — '결과 없음'과 구분해서 알린다
     res.setHeader("Cache-Control", "no-store");

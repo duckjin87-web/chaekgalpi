@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TLink from "../common/TLink";
 import type { Book } from "../../types";
-import { getDailyRecommendations, type BookRec } from "../../lib/recommendations";
+import { fetchBestsellers, isFresh, loadCachedBestsellers, type Bestseller } from "../../lib/bestsellers";
 import { useViewport } from "../../lib/useViewport";
 import { fetchSpineUrl } from "../../lib/bookSpine";
 import { useLibraryStore } from "../../store/useLibraryStore";
@@ -110,95 +110,42 @@ function BookSpineFromBook({ book, h: spineH }: { book: Book; h: number }) {
   );
 }
 
-function BookSpineFromRec({
-  rec,
-  idx,
-  spineUrl,
-  h: spineH,
-}: {
-  rec: BookRec;
-  idx: number;
-  spineUrl?: string;
-  h: number;
-}) {
-  const h = stableHash(rec.title);
-  const style = SPINE_STYLES[(h + idx) % SPINE_STYLES.length];
-  const rotate = ((h % 5) - 2) * 0.35;
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (spineUrl && !imgFailed) {
-    return (
-      <div
-        className="relative block flex-shrink-0 overflow-hidden rounded-[2px] shadow-[1px_3px_5px_-2px_rgba(20,10,5,0.5)]"
-        style={{ transform: `rotate(${rotate}deg)`, transformOrigin: "bottom center" }}
-        title={`${rec.title} — ${rec.author} · ${rec.genre}`}
-      >
+/** 베스트셀러 — 표지 앞면이 보이게 세워 둔 모습 */
+function FaceOutCover({ item }: { item: Bestseller }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <a
+      href={item.link}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="relative block aspect-[0.68] w-full transition-transform hover:-translate-y-1"
+      title={`${item.rank}위 · ${item.title}${item.author ? ` — ${item.author}` : ""}`}
+      aria-label={`${item.rank}위 ${item.title}`}
+    >
+      {item.coverUrl && !failed ? (
         <img
-          src={spineUrl}
-          alt={rec.title}
-          className="block w-auto"
-          style={{ height: spineH }}
-          onError={() => setImgFailed(true)}
+          src={item.coverUrl}
+          alt=""
+          className="h-full w-full rounded-[2px] object-cover shadow-[2px_4px_7px_-2px_rgba(20,10,5,0.6)]"
           loading="lazy"
           referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
         />
-        <span
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(0,0,0,0.22) 0%, rgba(255,255,255,0.10) 10%, rgba(255,255,255,0) 45%, rgba(255,255,255,0.06) 88%, rgba(0,0,0,0.26) 100%)",
-          }}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="book-spine flex flex-shrink-0 flex-col items-center justify-start"
-      style={{
-        width: spineWidth(rec.title),
-        height: spineH,
-        backgroundColor: style.bg,
-        color: style.fg,
-        transform: `rotate(${rotate}deg)`,
-        transformOrigin: "bottom center",
-      }}
-      title={`${rec.title} — ${rec.author} · ${rec.genre}`}
-    >
-      <span className="book-spine-title" style={{ fontSize: spineFontSize(rec.title, spineH) }}>
-        {rec.title}
+      ) : (
+        <span className="flex h-full w-full items-center justify-center rounded-[2px] bg-[#e8dcb5] p-1.5 text-center text-[10px] font-semibold leading-tight text-stone-700 shadow-[2px_4px_7px_-2px_rgba(20,10,5,0.6)]">
+          {item.title}
+        </span>
+      )}
+      {/* 표지 위 은은한 광택 */}
+      <span
+        className="pointer-events-none absolute inset-0 rounded-[2px]"
+        style={{ background: "linear-gradient(100deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 35%, rgba(0,0,0,0.08) 100%)" }}
+      />
+      <span className="absolute -left-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-stone-900/85 px-1 text-[10px] font-bold leading-none text-white shadow">
+        {item.rank}
       </span>
-    </div>
+    </a>
   );
-}
-
-/** 추천 갱신 횟수 — 버튼을 누를 때마다 증가. 새로고침해도 유지 */
-const REC_NONCE_KEY = "chaekgalpi-rec-nonce";
-function loadRecNonce(): number {
-  try {
-    const n = Number(localStorage.getItem(REC_NONCE_KEY) ?? "0");
-    return Number.isFinite(n) ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-/** 추천 도서 책등 캐시 (제목 → URL|null). localStorage 에 보관 */
-const REC_CACHE_KEY = "chaekgalpi-rec-spines";
-function loadRecCache(): Record<string, string | null> {
-  try {
-    return JSON.parse(localStorage.getItem(REC_CACHE_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
-function saveRecCache(c: Record<string, string | null>) {
-  try {
-    localStorage.setItem(REC_CACHE_KEY, JSON.stringify(c));
-  } catch {
-    /* 저장 실패는 무시 */
-  }
 }
 
 interface TierProps {
@@ -207,13 +154,15 @@ interface TierProps {
   h: number;
   /** 라벨 우측에 놓을 버튼 등 */
   action?: React.ReactNode;
+  /** 책 사이 간격 (기본 3px — 책등이 맞닿게) */
+  gap?: number;
 }
-function Tier({ label, children, h, action }: TierProps) {
+function Tier({ label, children, h, action, gap = 3 }: TierProps) {
   return (
     <div className="wood-panel relative">
       <div
-        className="flex items-end gap-[3px] overflow-x-auto overflow-y-hidden px-3 pb-[11px] pt-2"
-        style={{ height: h }}
+        className="flex items-end overflow-x-auto overflow-y-hidden px-3 pb-[11px] pt-2"
+        style={{ height: h, gap }}
       >
         {children}
       </div>
@@ -225,52 +174,32 @@ function Tier({ label, children, h, action }: TierProps) {
 }
 
 export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: ThreeTierShelfProps) {
-  const [recNonce, setRecNonce] = useState<number>(loadRecNonce);
-  const [refreshing, setRefreshing] = useState(false);
-  const recs = useMemo(
-    () => getDailyRecommendations(allBooks, recNonce),
-    [allBooks, recNonce]
-  );
+  const [best, setBest] = useState<Bestseller[]>(() => loadCachedBestsellers()?.items ?? []);
+  const [bestState, setBestState] = useState<"idle" | "loading" | "error">("idle");
+
+  async function loadBestsellers(force: boolean) {
+    setBestState("loading");
+    try {
+      setBest(await fetchBestsellers(force));
+      setBestState("idle");
+    } catch {
+      setBestState("error");
+    }
+  }
+
+  // 저장해 둔 목록이 6시간 넘었거나 없으면 새로 읽는다
+  useEffect(() => {
+    if (!isFresh(loadCachedBestsellers())) void loadBestsellers(false);
+  }, []);
+
   const { shortLandscape } = useViewport();
   const spineH = shortLandscape ? SPINE_HEIGHT_SHORT : SPINE_HEIGHT_DEFAULT;
   const tierH = spineH + 35;
+  // 베스트셀러는 표지 앞면을 작게, 다섯 권씩 두 줄로 세워 둔다
+  const coverRowH = Math.round((spineH - 16) / 2);
+  const bestMaxW = Math.round(coverRowH * 0.68 * 5 + 8 * 4);
   const updateBook = useLibraryStore((s) => s.updateBook);
   const inFlightRef = useRef<Set<string>>(new Set());
-  const [recSpines, setRecSpines] = useState<Record<string, string | null>>(loadRecCache);
-
-  // 추천 책(2단)도 제목으로 실제 책등을 찾아 채운다 (한 번 찾으면 캐시)
-  useEffect(() => {
-    const missing = recs.filter((r) => !(r.title in recSpines));
-    if (missing.length === 0) {
-      setRefreshing(false);
-      return;
-    }
-    let cancelled = false;
-
-    setRefreshing(true);
-    (async () => {
-      const next: Record<string, string | null> = {};
-      for (const r of missing) {
-        const { spineUrl, definitive } = await fetchSpineUrl(undefined, r.title);
-        if (cancelled) return;
-        // 통신 실패면 캐시에 넣지 않아 다음에 다시 시도
-        if (definitive || spineUrl) next[r.title] = spineUrl;
-      }
-      if (cancelled) return;
-      setRefreshing(false);
-      if (Object.keys(next).length === 0) return;
-      setRecSpines((prev) => {
-        const merged = { ...prev, ...next };
-        saveRecCache(merged);
-        return merged;
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recs.map((r) => r.title).join("|")]);
 
   // 아직 조회하지 않은 책의 책등을 자동으로 채운다 (동시 2건).
   // 자동으로 못 찾은 책은 '정보 수정'에서 YES24 상품번호를 직접 넣을 수 있다.
@@ -334,37 +263,48 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
           </Tier>
 
           <Tier
-            label="2단 · 추천 책"
+            label="2단 · 지금 베스트셀러 TOP 10"
             h={tierH}
+            gap={10}
             action={
               <button
-                onClick={() => {
-                  const next = recNonce + 1;
-                  setRecNonce(next);
-                  try {
-                    localStorage.setItem(REC_NONCE_KEY, String(next));
-                  } catch {
-                    /* 저장 실패는 무시 */
-                  }
-                }}
-                disabled={refreshing}
+                onClick={() => void loadBestsellers(true)}
+                disabled={bestState === "loading"}
                 className="flex items-center gap-1 rounded-full border border-white/40 bg-white/85 px-2 py-0.5 text-[11px] font-medium text-stone-700 shadow disabled:opacity-60"
-                title="다른 책 추천받기"
+                title="베스트셀러 순위 새로 불러오기"
               >
-                <span className={refreshing ? "inline-block animate-spin" : "inline-block"}>↻</span>
-                {refreshing ? "찾는 중" : "새 추천"}
+                <span className={bestState === "loading" ? "inline-block animate-spin" : "inline-block"}>↻</span>
+                {bestState === "loading" ? "불러오는 중" : "새로고침"}
               </button>
             }
           >
-            {recs.map((r, i) => (
-              <BookSpineFromRec
-                key={`${r.title}-${i}`}
-                rec={r}
-                idx={i}
-                spineUrl={recSpines[r.title] ?? undefined}
-                h={spineH}
-              />
-            ))}
+            {best.length > 0 ? (
+              // 다섯 권씩 두 줄 — 10권이 한눈에 보이게, 줄 사이에는 얇은 선반
+              <div className="mx-auto flex w-full flex-col justify-end gap-[6px]" style={{ maxWidth: bestMaxW }}>
+                {[best.slice(0, 5), best.slice(5, 10)].map((row, ri) => (
+                  <div key={ri} className="flex flex-col gap-[3px]">
+                    <div className="grid grid-cols-5 items-end gap-2">
+                      {row.map((item) => (
+                        <FaceOutCover key={`${item.rank}-${item.title}`} item={item} />
+                      ))}
+                    </div>
+                    {ri === 0 && <div className="wood-plank h-[5px] rounded-[1px]" />}
+                  </div>
+                ))}
+              </div>
+            ) : bestState === "error" ? (
+              <p className="w-full py-10 text-center text-[12px] italic text-stone-100/70">
+                베스트셀러를 불러오지 못했어요. 새로고침을 눌러 다시 시도해 주세요.
+              </p>
+            ) : (
+              Array.from({ length: 6 }, (_, i) => (
+                <span
+                  key={i}
+                  className="block flex-none animate-pulse rounded-[2px] bg-white/25"
+                  style={{ width: Math.round(coverRowH * 0.68), height: coverRowH }}
+                />
+              ))
+            )}
           </Tier>
 
           <Tier label="3단 · 이전에 읽은 책 (6개월+)" h={tierH}>

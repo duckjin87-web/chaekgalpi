@@ -8,6 +8,7 @@ import CompletionCelebration from "../components/common/CompletionCelebration";
 import TouchScrollbar from "../components/common/TouchScrollbar";
 import { useViewport } from "../lib/useViewport";
 import { percentToPage } from "../lib/progress";
+import { lookupMissingMeta } from "../lib/bookSearch";
 import { useThemeSettings } from "../lib/appTheme";
 import TLink from "../components/common/TLink";
 import type { BookStatus } from "../types";
@@ -56,6 +57,27 @@ export default function BookDetailPage() {
       if (shortLandscape) setShowInfo(false);
     }
   }, [shortLandscape]);
+
+  // 출판사가 비어 있는 책은 한 번 조회해서 빠진 정보만 채운다 (이미 있는 값은 덮어쓰지 않음)
+  useEffect(() => {
+    if (!book || book.publisher || book.metaChecked) return;
+    let cancelled = false;
+    void lookupMissingMeta(book).then(({ ok, found }) => {
+      if (cancelled || !ok) return; // 통신 실패면 다음에 다시 시도
+      updateBook(book.id, {
+        metaChecked: true,
+        ...(found?.publisher ? { publisher: found.publisher } : {}),
+        ...(!book.publishedDate && found?.publishedDate ? { publishedDate: found.publishedDate } : {}),
+        ...(!book.pageCount && found?.pageCount ? { pageCount: found.pageCount } : {}),
+        ...(!book.isbn && found?.isbn ? { isbn: found.isbn } : {}),
+        ...(!book.toc?.length && found?.toc?.length ? { toc: found.toc } : {}),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book?.id, book?.publisher, book?.metaChecked]);
 
   // 100% 도달 시 자동으로 완독 처리 + 축하 (한 번만)
   useEffect(() => {

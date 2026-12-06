@@ -7,6 +7,7 @@ import AddBookModal from "../components/library/AddBookModal";
 import LibraryToolbar from "../components/library/LibraryToolbar";
 import ThreeTierShelf from "../components/library/ThreeTierShelf";
 import JournalSummary from "../components/library/JournalSummary";
+import WishList from "../components/library/WishList";
 
 const DATE_FILTER_THRESHOLD = 8;
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
@@ -73,6 +74,12 @@ export default function LibraryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredBooks, mindMaps, reviews]);
 
+  const readingBooks = inProgressBooks.filter((b) => b.status === "읽는중");
+  // 읽고 싶은 책은 최근에 적은 것부터
+  const wishBooks = filteredBooks
+    .filter((b) => b.status === "읽고싶음")
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
   const years = useMemo(() => {
     const set = new Set(finishedBooks.map((b) => readDate(b).getFullYear()));
     return Array.from(set).sort((a, b) => b - a);
@@ -129,19 +136,22 @@ export default function LibraryPage() {
         onMonthFilterChange={setMonthFilter}
       />
 
-      {/* 상단: 읽는 중 · 읽고 싶은 책 (카드 = 표지 + 상태만) */}
-      {inProgressBooks.length > 0 && (
+      {/* 읽는 중 (카드 = 표지 + 상태) */}
+      {readingBooks.length > 0 && (
         <div className="mb-6">
           <div className="mb-1 flex items-baseline gap-2">
-            <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중 · 읽고 싶은 책</p>
+            <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중</p>
           </div>
           <div className="stagger flex gap-2 overflow-x-auto pb-3">
-            {inProgressBooks.map((book) => (
+            {readingBooks.map((book) => (
               <BookCard key={book.id} book={book} />
             ))}
           </div>
         </div>
       )}
+
+      {/* 읽고 싶은 책 — 제목만 적어 저장 + 도서관 바로 찾기 */}
+      {(statusFilter === "전체" || statusFilter === "읽고싶음") && <WishList books={wishBooks} />}
 
       {filteredBooks.length === 0 && (
         <p className="mb-4 text-sm text-stone-400">조건에 맞는 책이 없어요.</p>

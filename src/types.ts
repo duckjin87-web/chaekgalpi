@@ -20,6 +20,10 @@ export interface Book {
   spineV?: number;
   /** 빠진 출판사 등 책 정보를 자동으로 채우려고 이미 조회했는지 */
   metaChecked?: boolean;
+  /** 제목만 저장한 뒤 책 정보 자동 채우기를 아직 못 한 상태 (통신 실패 → 다음에 다시) */
+  enrichPending?: boolean;
+  /** 제목만으로는 어느 책인지 애매할 때의 후보 — '이 책이 맞나요?'에서 고른다 */
+  matchCandidates?: BookCandidate[];
   pageCount?: number;
   currentPage?: number;
   isbn?: string;
@@ -38,6 +42,16 @@ export interface Book {
   readingPrompts?: ReadingPrompts;
   /** 생각거리 질문별 간략 답변(질문과 같은 순서) */
   promptAnswers?: string[];
+}
+
+export interface BookCandidate {
+  title: string;
+  author: string;
+  coverUrl?: string;
+  isbn?: string;
+  publisher?: string;
+  publishedDate?: string;
+  pageCount?: number;
 }
 
 export interface NodeAttachment {

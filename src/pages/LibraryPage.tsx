@@ -7,7 +7,8 @@ import AddBookModal from "../components/library/AddBookModal";
 import LibraryToolbar from "../components/library/LibraryToolbar";
 import ThreeTierShelf from "../components/library/ThreeTierShelf";
 import JournalSummary from "../components/library/JournalSummary";
-import WishList from "../components/library/WishList";
+import TLink from "../components/common/TLink";
+import WishAddSheet from "../components/wish/WishAddSheet";
 
 const DATE_FILTER_THRESHOLD = 8;
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +25,8 @@ export default function LibraryPage() {
   const [yearFilter, setYearFilter] = useState<number | "전체">("전체");
   const [monthFilter, setMonthFilter] = useState<number | "전체">("전체");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [wishAdding, setWishAdding] = useState(false);
+  const [wishNotice, setWishNotice] = useState<string | null>(null);
 
   // 하단 탭 바의 '책 추가'로 들어오면 추가 창을 연다
   const location = useLocation();
@@ -110,7 +113,19 @@ export default function LibraryPage() {
         <span className="text-[13px] font-semibold text-stone-500">
           {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
         </span>
-        <h1 className="font-serif text-[34px] font-extrabold leading-tight tracking-tight text-ink">책갈피</h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="font-serif text-[34px] font-extrabold leading-tight tracking-tight text-ink">책갈피</h1>
+          {/* 읽고 싶은 책 바로 담기 */}
+          <button
+            onClick={() => setWishAdding(true)}
+            aria-label="읽고 싶은 책 담기"
+            title="읽고 싶은 책 담기"
+            className="mt-1 flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-xl leading-none text-white shadow active:scale-95"
+          >
+            +
+          </button>
+        </div>
+        {wishNotice && <span className="text-xs text-emerald-700">{wishNotice}</span>}
       </header>
 
       {/* 저널형 요약 — 지금 읽는 책 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 */}
@@ -150,8 +165,26 @@ export default function LibraryPage() {
         </div>
       )}
 
-      {/* 읽고 싶은 책 — 제목만 적어 저장 + 도서관 바로 찾기 */}
-      {(statusFilter === "전체" || statusFilter === "읽고싶음") && <WishList books={wishBooks} />}
+      {/* 읽고 싶은 책 — 전용 탭으로 */}
+      {wishBooks.length > 0 && (statusFilter === "전체" || statusFilter === "읽고싶음") && (
+        <TLink
+          to="/wish"
+          className="paper-card mb-6 flex items-center justify-between rounded-2xl px-4 py-3 text-[15px] font-semibold text-stone-800"
+        >
+          <span>읽고 싶은 책 {wishBooks.length}권 · 도서관 대여 상태 보기</span>
+          <span className="text-stone-400">›</span>
+        </TLink>
+      )}
+
+      {wishAdding && (
+        <WishAddSheet
+          onClose={() => setWishAdding(false)}
+          onSaved={(t) => {
+            setWishNotice(`“${t}”을 읽고 싶은 책에 담았어요`);
+            window.setTimeout(() => setWishNotice(null), 3000);
+          }}
+        />
+      )}
 
       {filteredBooks.length === 0 && (
         <p className="mb-4 text-sm text-stone-400">조건에 맞는 책이 없어요.</p>

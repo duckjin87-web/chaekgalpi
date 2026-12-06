@@ -57,8 +57,3 @@ export async function enrichWishBook(book: Book, update: (id: string, patch: Par
     update(book.id, { enrichPending: false, matchCandidates: undefined });
   }
 }
-
-/** 도서관 검색 화면으로 가는 주소 (서버가 그 도서관 검색 양식에 제목을 넣어 보낸다) */
-export function libraryLink(lib: "nl" | "city", title: string): string {
-  return `/api/library?mode=go&lib=${lib}&q=${encodeURIComponent(title)}`;
-}

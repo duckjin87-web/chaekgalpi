@@ -6,6 +6,7 @@ import ThemeSheet from "./ThemeSheet";
 const icons = {
   library: <path d="M4 5h4v15H4zM10 5h4v15h-4zM16.5 6.5l3.5-1 3 13.5-3.5 1z" />,
   add: <path d="M12 5v14M5 12h14" />,
+  wish: <path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z" />,
   theme: (
     <>
       <path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-1.4-1-1.7-1-2.7 0-.8.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7z" />
@@ -33,12 +34,13 @@ export default function BottomTabBar() {
   const navigate = useTransitionNavigate();
   const [showTheme, setShowTheme] = useState(false);
 
-  // 서재와 백업 화면에서만 보인다 (책 상세는 마인드맵 공간을 위해 숨김)
-  if (pathname !== "/" && pathname !== "/recover") return null;
+  // 서재 · 읽고 싶은 책 · 백업 화면에서만 보인다 (책 상세는 마인드맵 공간을 위해 숨김)
+  if (pathname !== "/" && pathname !== "/recover" && pathname !== "/wish") return null;
 
-  const active = showTheme ? 2 : pathname === "/recover" ? 3 : 0;
+  const active = showTheme ? 3 : pathname === "/recover" ? 4 : pathname === "/wish" ? 1 : 0;
   const tabs = [
     { label: "서재", icon: icons.library, onClick: () => pathname !== "/" && navigate("/", { back: true }) },
+    { label: "읽고 싶은", icon: icons.wish, onClick: () => pathname !== "/wish" && navigate("/wish") },
     {
       label: "책 추가",
       icon: icons.add,

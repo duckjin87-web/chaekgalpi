@@ -1,0 +1,75 @@
+import type { Book } from "../types";
+
+export type LibState = "available" | "loaned" | "noloan" | "none" | "unknown";
+
+export interface LibStatus {
+  state: LibState;
+  holds?: number;
+  due?: string;
+  note?: string;
+}
+
+export interface BookLibStatus {
+  at: number;
+  /** 1순위: 국립세종도서관 */
+  nl: LibStatus;
+  /** 2순위: 세종시립도서관 */
+  city: LibStatus;
+  /** 전자책 — has: true/false, null 은 확인 불가 */
+  ebook: { has: boolean | null; state?: LibState; note?: string };
+}
+
+const KEY = "chaekgalpi-lib-status";
+/** 대여 상태는 자주 바뀌니 3시간 지나면 다시 확인 */
+export const STALE_MS = 3 * 60 * 60 * 1000;
+
+export function loadStatusCache(): Record<string, BookLibStatus> {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function saveStatusCache(c: Record<string, BookLibStatus>) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(c));
+  } catch {
+    /* 저장 실패해도 이번에는 보여준다 */
+  }
+}
+
+export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
+  const q = new URLSearchParams({ mode: "status", title: book.title });
+  if (book.isbn) q.set("isbn", book.isbn);
+  const res = await fetch(`/api/library?${q}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return { at: Date.now(), nl: data.nl, city: data.city, ebook: data.ebook };
+}
+
+/** 도서관 검색 화면으로 가는 주소 — 검색어는 책 제목만 */
+export function libraryLink(lib: "nl" | "city", title: string): string {
+  return `/api/library?mode=go&lib=${lib}&q=${encodeURIComponent(title)}`;
+}
+
+/** 표에 보여줄 글과 색 */
+export function stateLabel(s: LibStatus | undefined): { text: string; sub?: string; tone: "ok" | "wait" | "none" | "muted" } {
+  if (!s) return { text: "확인 중", tone: "muted" };
+  switch (s.state) {
+    case "available":
+      return { text: "대여가능", sub: s.holds ? `예약 ${s.holds}명` : undefined, tone: "ok" };
+    case "loaned":
+      return {
+        text: "불가 · 대출중",
+        sub: [s.holds ? `예약 ${s.holds}명` : "예약 가능", s.due ? `반납 ${s.due.slice(5)}` : ""].filter(Boolean).join(" · "),
+        tone: "wait",
+      };
+    case "noloan":
+      return { text: "불가 · 열람만", tone: "wait" };
+    case "none":
+      return { text: "불가 · 미소장", tone: "none" };
+    default:
+      return { text: "확인 불가", sub: s.note, tone: "muted" };
+  }
+}

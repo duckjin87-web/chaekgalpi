@@ -3,7 +3,6 @@ import type { Book, BookCandidate } from "../types";
 import { useLibraryStore } from "../store/useLibraryStore";
 import { enrichWishBook, fillFrom } from "../lib/wishEnrich";
 import {
-  STALE_MS,
   fetchLibStatus,
   libraryLink,
   loadStatusCache,
@@ -76,17 +75,17 @@ export default function WishPage() {
     await Promise.all([worker(), worker()]);
   }
 
-  // 처음 열 때: 정보를 못 채운 책은 다시 채우고, 3시간 지난 상태는 다시 확인
+  // '읽고 싶은' 탭을 열 때마다 모든 책의 대여 상태를 새로 확인한다
+  // (앱을 열 때는 조회하지 않음. 지난 결과는 확인하는 동안 그대로 보여준다)
   useEffect(() => {
     void (async () => {
       for (const b of books.filter((x) => x.enrichPending)) await enrichWishBook(b, updateBook);
     })();
-    const cache = loadStatusCache();
-    void check(books.filter((b) => !cache[b.id] || Date.now() - cache[b.id].at > STALE_MS));
+    void check(books);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 새로 담은 책은 바로 확인
+  // 이 화면에서 새로 담은 책은 바로 확인
   useEffect(() => {
     const fresh = books.filter((b) => !statuses[b.id] && !checking.has(b.id));
     if (fresh.length) void check(fresh);
@@ -212,7 +211,7 @@ export default function WishPage() {
 
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
         상태 칸을 누르면 그 도서관에서 <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관
-        사이트에서 직접 해 주세요. 상태는 도서관 검색 화면을 읽어 판단하며, 3시간마다 다시 확인해요.
+        사이트에서 직접 해 주세요. 상태는 도서관 검색 화면을 읽어 판단하며, 이 탭을 열 때마다 새로 확인해요.
       </p>
 
       {adding && (

@@ -2,7 +2,7 @@
   "regions": ["icn1"],
   "functions": {
     "api/book-search.ts": { "maxDuration": 20 },
-    "api/library.ts": { "maxDuration": 30 }
+    "api/library.ts": { "maxDuration": 60 }
   },
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }

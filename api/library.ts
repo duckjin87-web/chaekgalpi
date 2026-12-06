@@ -119,23 +119,26 @@ const formCache = new Map<LibId, { at: number; home: string; form: SearchForm | 
 async function discover(lib: LibId): Promise<{ home: string; form: SearchForm | null; error?: string }> {
   const cached = formCache.get(lib);
   if (cached && Date.now() - cached.at < 6 * 60 * 60 * 1000 && cached.form) return cached;
+  // 후보 주소를 한꺼번에 시도한다 (하나씩 기다리면 응답 없는 사이트 때문에 제한 시간을 넘긴다)
+  const homes = LIBS[lib].homes;
+  const settled = await Promise.allSettled(homes.map((h) => fetchPage(h, 9000)));
   const errors: string[] = [];
-  for (const home of LIBS[lib].homes) {
-    try {
-      const page = await fetchPage(home, lib === "city" ? 12000 : 8000);
-      if (page.status >= 400) {
-        errors.push(`${home} HTTP ${page.status}`);
-        continue;
-      }
-      const form = findSearchForms(page.html, page.url)[0] ?? null;
-      const hit = { at: Date.now(), home: page.url, form };
-      formCache.set(lib, hit);
-      return hit;
-    } catch (err: any) {
-      errors.push(`${home} ${err?.message ?? err}`);
+  for (let i = 0; i < homes.length; i += 1) {
+    const r = settled[i];
+    if (r.status === "rejected") {
+      errors.push(`${homes[i]} ${r.reason?.message ?? r.reason}`);
+      continue;
     }
+    if (r.value.status >= 400) {
+      errors.push(`${homes[i]} HTTP ${r.value.status}`);
+      continue;
+    }
+    const form = findSearchForms(r.value.html, r.value.url)[0] ?? null;
+    const hit = { at: Date.now(), home: r.value.url, form };
+    formCache.set(lib, hit);
+    return hit;
   }
-  return { home: LIBS[lib].homes[0], form: null, error: errors.join(" / ") };
+  return { home: homes[0], form: null, error: errors.join(" / ") };
 }
 
 /** 그 도서관 검색 양식으로 제목을 검색한 결과 화면 */
@@ -144,12 +147,12 @@ async function searchLib(lib: LibId, q: string): Promise<{ html: string; url: st
   if (!form) throw new Error(error || "검색 양식을 찾지 못함");
   const fields = { ...form.hidden, [form.queryField]: q };
   if (form.method === "post") {
-    const r = await fetchPage(form.action, 12000, fields);
+    const r = await fetchPage(form.action, 10000, fields);
     return { html: r.html, url: form.action };
   }
   const u = new URL(form.action);
   for (const [k, v] of Object.entries(fields)) u.searchParams.set(k, v);
-  const r = await fetchPage(u.toString(), 12000);
+  const r = await fetchPage(u.toString(), 10000);
   return { html: r.html, url: u.toString() };
 }
 
@@ -231,7 +234,7 @@ export default async function handler(req: any, res: any) {
     const [nl, city] = await Promise.all([run("nl"), run("city")]);
     const anyKnown = nl.state !== "unknown" || city.state !== "unknown";
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Cache-Control", anyKnown ? "public, s-maxage=1800" : "no-store");
+    res.setHeader("Cache-Control", anyKnown ? "public, s-maxage=300" : "no-store");
     // 전자책은 전자도서관 주소를 아직 확인하지 못해 '확인 불가'로 둔다 (probe로 확인 후 연결)
     res.status(200).json({ nl, city, ebook: { has: null, note: "전자도서관 확인 전" } });
     return;
@@ -240,8 +243,8 @@ export default async function handler(req: any, res: any) {
   if (mode === "probe") {
     const out: Record<string, unknown> = { region: process.env.VERCEL_REGION ?? "unknown" };
 
-    // 1) 국립세종: 검색 양식 + 시험 검색(POST 포함) 결과의 대출 표시
-    for (const lib of ["nl", "city"] as LibId[]) {
+    // 세 가지 점검을 동시에 — 하나씩 하면 응답 없는 사이트 때문에 제한 시간을 넘긴다
+    const libProbe = async (lib: LibId) => {
       const d = await discover(lib);
       const entry: Record<string, unknown> = { home: d.home, form: d.form, error: d.error };
       if (d.form) {
@@ -258,43 +261,49 @@ export default async function handler(req: any, res: any) {
             around: i >= 0 ? text.slice(i, i + 700) : text.slice(0, 500),
             ajax: [...html.matchAll(/["'](\/[^"'\s]*(?:ajax|json|Storage|storage|holding|Holding|loan|Loan)[^"'\s]*)["']/g)]
               .map((m) => m[1])
-              .filter((v, k, a) => a.indexOf(v) === k)
+              .filter((v, k, arr) => arr.indexOf(v) === k)
               .slice(0, 15),
           };
         } catch (err: any) {
           entry.testSearch = { error: String(err?.message ?? err) };
         }
       }
-      out[LIBS[lib].name] = entry;
-    }
-
-    // 2) 전자도서관 후보 주소
-    const ebook: Record<string, unknown> = {};
-    for (const u of EBOOK_CANDIDATES) {
+      return entry;
+    };
+    const ebookProbe = async () => {
+      const results = await Promise.allSettled(EBOOK_CANDIDATES.map((u) => fetchPage(u, 6000)));
+      return Object.fromEntries(
+        EBOOK_CANDIDATES.map((u, i) => {
+          const r = results[i];
+          if (r.status === "rejected") return [u, { error: String(r.reason?.message ?? r.reason) }];
+          return [
+            u,
+            {
+              status: r.value.status,
+              finalUrl: r.value.url,
+              title: r.value.html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim(),
+              forms: findSearchForms(r.value.html, r.value.url).slice(0, 2),
+            },
+          ];
+        })
+      );
+    };
+    const nlLinksProbe = async () => {
       try {
-        const p = await fetchPage(u, 6000);
-        ebook[u] = {
-          status: p.status,
-          finalUrl: p.url,
-          title: p.html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim(),
-          forms: findSearchForms(p.html, p.url).slice(0, 2),
-        };
+        const p = await fetchPage("https://sejong.nl.go.kr/html/c2/c221.jsp?menuId=O251&upperMenuId=O200", 8000);
+        return [...p.html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,60}?)<\/a>/gi)]
+          .map((m) => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() }))
+          .filter((l) => /전자|ebook|e-book|오디오/i.test(`${l.href} ${l.text}`))
+          .slice(0, 15);
       } catch (err: any) {
-        ebook[u] = { error: String(err?.message ?? err) };
+        return String(err?.message ?? err);
       }
-    }
-    out.ebook = ebook;
-
-    // 3) 국립세종 자료검색 화면의 전자책 관련 링크
-    try {
-      const p = await fetchPage("https://sejong.nl.go.kr/html/c2/c221.jsp?menuId=O251&upperMenuId=O200");
-      out.nlSearchPageLinks = [...p.html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,60}?)<\/a>/gi)]
-        .map((m) => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() }))
-        .filter((l) => /전자|ebook|e-book|오디오/i.test(`${l.href} ${l.text}`))
-        .slice(0, 15);
-    } catch (err: any) {
-      out.nlSearchPageLinks = String(err?.message ?? err);
-    }
+    };
+    const [nlR, cityR, ebookR, linksR] = await Promise.all([libProbe("nl"), libProbe("city"), ebookProbe(), nlLinksProbe()]);
+    out[LIBS.nl.name] = nlR;
+    out[LIBS.city.name] = cityR;
+    out.ebook = ebookR;
+    out.nlSearchPageLinks = linksR;
 
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json; charset=utf-8");

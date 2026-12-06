@@ -20,9 +20,6 @@ export interface BookLibStatus {
 }
 
 const KEY = "chaekgalpi-lib-status";
-/** 대여 상태는 자주 바뀌니 3시간 지나면 다시 확인 */
-export const STALE_MS = 3 * 60 * 60 * 1000;
-
 export function loadStatusCache(): Record<string, BookLibStatus> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}");

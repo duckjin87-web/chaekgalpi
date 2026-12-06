@@ -248,6 +248,8 @@ async function yes24Detail(goodsNo: string): Promise<BookResult | null> {
   if (!rawTitle) return null;
   const title = stripTags(rawTitle)
     .replace(/\s*[-|:]\s*(예스24|YES24).*$/i, "")
+    // YES24 제목은 "제목 | 저자 | 출판사" 꼴이라 첫 칸만 쓴다
+    .split(/\s*\|\s*/)[0]
     .replace(/^\[[^\]]*\]\s*/, "") // [도서] 같은 말머리 제거
     .trim();
   if (!title) return null;

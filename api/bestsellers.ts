@@ -128,7 +128,7 @@ async function yes24Title(no: string): Promise<{ title?: string; author?: string
     const og = html.match(/<meta[^>]+property=["']og:title["'][^>]*content=["']([^"']*)["']/i)?.[1];
     const author = html.match(/<meta[^>]+name=["']author["'][^>]*content=["']([^"']*)["']/i)?.[1];
     return {
-      title: og ? decode(og).replace(/\s*[-|:]\s*(예스24|YES24).*$/i, "").replace(/^\[[^\]]*\]\s*/, "") : undefined,
+      title: og ? decode(og).replace(/\s*[-|:]\s*(예스24|YES24).*$/i, "").replace(/^\[[^\]]*\]\s*/, "").split(/\s*\|\s*/)[0] : undefined,
       author: author ? decode(author) : undefined,
     };
   } catch {

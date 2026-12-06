@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Book } from "../../types";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { searchBooksByTitle, type BookSearchResult } from "../../lib/bookSearch";
-import { fillFrom, normTitle } from "../../lib/wishEnrich";
+import { cleanTitle, fillFrom, normTitle } from "../../lib/wishEnrich";
 
 interface WishAddSheetProps {
   onClose: () => void;
@@ -27,7 +27,7 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
   }, []);
 
   function save(base: { title: string }, match?: BookSearchResult, pending = false) {
-    const book = addBook({ title: base.title, author: "", status: "읽고싶음", tags: [], enrichPending: pending });
+    const book = addBook({ title: cleanTitle(base.title), author: "", status: "읽고싶음", tags: [], enrichPending: pending });
     if (match) updateBook(book.id, { ...fillFrom({ ...book } as Book, match), metaChecked: false });
     onSaved?.(base.title);
     onClose();
@@ -45,7 +45,7 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
       save({ title: t }, undefined, true);
       return;
     }
-    const exact = found.find((r) => normTitle(r.title) === normTitle(t));
+    const exact = found.find((r) => normTitle(cleanTitle(r.title)) === normTitle(cleanTitle(t)));
     if (exact) {
       save({ title: exact.title }, exact);
       return;

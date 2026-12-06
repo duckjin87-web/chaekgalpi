@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Book, BookStatus, ReadingPrompts } from "../../types";
 import { searchBooksByTitle, fetchBookByIsbn, type BookSearchResult } from "../../lib/bookSearch";
+import { cleanTitle } from "../../lib/wishEnrich";
 import { fetchReadingPrompts, generateReadingPrompts } from "../../lib/readingPrompts";
 
 interface AddBookModalProps {
@@ -104,7 +105,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
 
   function applyResult(result: BookSearchResult) {
     lastAppliedTitle.current = result.title;
-    setTitle(result.title);
+    setTitle(cleanTitle(result.title));
     setAuthor(result.author);
     setCoverUrl(result.coverUrl);
     if (result.pageCount) setPageCount(String(result.pageCount));

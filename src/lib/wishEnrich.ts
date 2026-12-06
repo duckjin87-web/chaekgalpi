@@ -1,6 +1,11 @@
 import type { Book, BookCandidate } from "../types";
 import { searchBooksByTitle, type BookSearchResult } from "./bookSearch";
 
+/** 책 제목만 — "위기의 역사 | 오건영 | 페이지2북스" 처럼 저자 · 출판사가 붙어 오면 첫 칸만 */
+export function cleanTitle(t: string): string {
+  return t.split(/\s*\|\s*/)[0].trim() || t.trim();
+}
+
 /** 제목 비교용 — 띄어쓰기 · 문장부호 · 대소문자 무시 */
 export function normTitle(t: string): string {
   return t.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
@@ -42,12 +47,12 @@ function slim(r: BookSearchResult): BookCandidate {
 export async function enrichWishBook(book: Book, update: (id: string, patch: Partial<Book>) => void) {
   let results: BookSearchResult[];
   try {
-    results = await searchBooksByTitle(book.title);
+    results = await searchBooksByTitle(cleanTitle(book.title));
   } catch {
     update(book.id, { enrichPending: true });
     return;
   }
-  const want = normTitle(book.title);
+  const want = normTitle(cleanTitle(book.title));
   const exact = results.find((r) => normTitle(r.title) === want);
   if (exact) {
     update(book.id, { ...fillFrom(book, exact), enrichPending: false, matchCandidates: undefined, metaChecked: true });

@@ -1,4 +1,5 @@
 import type { Book } from "../types";
+import { cleanTitle } from "./wishEnrich";
 
 export type LibState = "available" | "loaned" | "noloan" | "owned" | "none" | "unknown";
 
@@ -40,8 +41,8 @@ export function saveStatusCache(c: Record<string, BookLibStatus>) {
 }
 
 export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
-  const q = new URLSearchParams({ mode: "status", title: book.title });
-  if (book.isbn) q.set("isbn", book.isbn);
+  // 도서관 조회는 책 제목만으로
+  const q = new URLSearchParams({ mode: "status", title: cleanTitle(book.title) });
   const res = await fetch(`/api/library?${q}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
@@ -50,7 +51,7 @@ export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
 
 /** 도서관 검색 화면으로 가는 주소 — 검색어는 책 제목만 */
 export function libraryLink(lib: "nl" | "city", title: string): string {
-  return `/api/library?mode=go&lib=${lib}&q=${encodeURIComponent(title)}`;
+  return `/api/library?mode=go&lib=${lib}&q=${encodeURIComponent(cleanTitle(title))}`;
 }
 
 /** 표에 보여줄 글과 색 */

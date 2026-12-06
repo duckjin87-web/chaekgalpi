@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Book, BookCandidate } from "../types";
 import { useLibraryStore } from "../store/useLibraryStore";
-import { enrichWishBook, fillFrom } from "../lib/wishEnrich";
+import { cleanTitle, enrichWishBook, fillFrom } from "../lib/wishEnrich";
 import {
   fetchLibStatus,
   libraryLink,
@@ -75,6 +75,15 @@ export default function WishPage() {
     };
     await Promise.all([worker(), worker()]);
   }
+
+  // 예전에 "제목 | 저자 | 출판사"로 저장된 책은 제목만 남긴다
+  useEffect(() => {
+    for (const b of books) {
+      const t = cleanTitle(b.title);
+      if (t !== b.title) updateBook(b.id, { title: t });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // '읽고 싶은' 탭을 열 때마다 모든 책의 대여 상태를 새로 확인한다
   // (앱을 열 때는 조회하지 않음. 지난 결과는 확인하는 동안 그대로 보여준다)
@@ -174,11 +183,9 @@ export default function WishPage() {
                   <tr key={b.id} className="border-b border-stone-100 align-top last:border-0">
                     <th scope="row" className="py-2.5 pl-3 pr-1 font-normal">
                       <TLink to={`/book/${b.id}`} className="block">
-                        <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
-                          {b.title}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-stone-500">
-                          {b.enrichPending ? "정보 찾는 중…" : b.author || "저자 미상"}
+                        {/* 책 제목만 */}
+                        <span className="line-clamp-2 text-[14px] font-semibold leading-snug text-stone-900">
+                          {cleanTitle(b.title)}
                         </span>
                       </TLink>
                       {b.matchCandidates?.length ? (
@@ -191,7 +198,7 @@ export default function WishPage() {
                       ) : null}
                     </th>
                     <td className="px-1 py-2.5">
-                      <StatusCell s={st?.nl} busy={busy && !st} onOpen={() => openLibrary("nl", b.title)} />
+                      <StatusCell s={st?.nl} busy={busy && !st} onOpen={() => openLibrary("nl", cleanTitle(b.title))} />
                     </td>
                     <td className="py-2.5 pl-1 pr-3">
                       <EbookCell e={st?.ebook} busy={busy && !st} />
@@ -276,17 +283,10 @@ function StatusCell({ s, busy, onOpen }: { s?: LibStatus; busy: boolean; onOpen:
 function EbookCell({ e, busy }: { e?: BookLibStatus["ebook"]; busy: boolean }) {
   if (busy || !e) return <span className="text-[11px] text-stone-400">확인 중</span>;
   if (e.has === null) return <span className="text-[11px] text-stone-400" title={e.note}>? 확인 불가</span>;
-  if (!e.has)
-    return (
-      <span className="flex flex-col text-[11px] leading-tight text-stone-400">
-        <span className="text-[13px] font-bold">X</span>
-        {e.where && <span>{e.where}</span>}
-      </span>
-    );
+  if (!e.has) return <span className="text-[13px] font-bold text-stone-400">X</span>;
   return (
     <span className="flex flex-col text-[11px] leading-tight">
       <span className="text-[13px] font-bold text-[#17703a]">O</span>
-      {e.where && <span className="font-semibold text-stone-700">{e.where}</span>}
       <span className={e.state === "available" ? "text-[#17703a]" : e.state ? "text-amber-700" : "text-stone-500"}>
         {e.state === "available" ? "대여가능" : e.state === "loaned" ? "대여중" : e.note ?? "대여 여부는 열어서"}
       </span>

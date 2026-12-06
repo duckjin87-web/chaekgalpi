@@ -314,28 +314,38 @@ async function storageDetail(
   }
   const rows: any[] = Array.isArray(data?.result) ? data.result : [];
   if (!rows.length) return null;
+  // 권별 행 예: { shelv_STTUS_NM: "배가", opert_STTUS_NM: "배가완료", cnt_LON_RESVE: 0, shelf_CODE_NM: "일반자료실(2층)", … }
+  //   배가(서가에 있음) = 대출 가능, 대출 · 대출중 = 대출 중, 그 밖(정리중 · 수리 · 분실 등) = 지금은 못 빌림
   let available = 0;
   let loaned = 0;
   let holds = 0;
   const dues: string[] = [];
+  const brief: unknown[] = [];
   for (const row of rows) {
-    const v = Object.values(row ?? {})
+    const shelv = String(row?.shelv_STTUS_NM ?? "");
+    const opert = String(row?.opert_STTUS_NM ?? "");
+    const all = Object.values(row ?? {})
       .map((x) => String(x ?? ""))
       .join(" ");
-    if (/대출\s*가능|비치\s*중|이용\s*가능/.test(v)) available += 1;
-    else if (/대출\s*중|대출불가\s*\(?대출|반납\s*예정/.test(v)) loaned += 1;
-    const h = v.match(/예약\s*(?:자|인원)?\s*:?\s*(\d{1,3})/);
-    if (h) holds += Number(h[1]);
-    const d = v.match(/(20\d{2})[.\-/]?(\d{2})[.\-/]?(\d{2})/);
-    if (d && /대출\s*중|반납/.test(v)) dues.push(`${d[1]}-${d[2]}-${d[3]}`);
+    const st = `${shelv} ${opert}`;
+    if (/대출/.test(shelv) || (/대출\s*중/.test(st) && !/배가/.test(shelv))) loaned += 1;
+    else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) available += 1;
+    holds += Number(row?.cnt_LON_RESVE ?? 0) || 0;
+    // 반납 예정일: 이름에 return · rturn · plan · rtn 이 들어간 칸의 날짜
+    for (const [k, v] of Object.entries(row ?? {})) {
+      if (!/rtur|retu|rtn|plan|expire|due/i.test(k)) continue;
+      const d = String(v ?? "").match(/(20\d{2})[.\-/]?(\d{2})[.\-/]?(\d{2})/);
+      if (d) dues.push(`${d[1]}-${d[2]}-${d[3]}`);
+    }
+    brief.push({ shelv, opert, resv: row?.cnt_LON_RESVE, where: row?.shelf_CODE_NM });
   }
   return {
     available,
     loaned,
     holds: holds || undefined,
-    due: dues.sort()[0],
+    due: loaned && !available ? dues.sort()[0] : undefined,
     url,
-    snippet: JSON.stringify(rows).slice(0, 600),
+    snippet: JSON.stringify(brief).slice(0, 600),
   };
 }
 

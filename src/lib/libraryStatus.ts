@@ -6,6 +6,9 @@ export interface LibStatus {
   state: LibState;
   holds?: number;
   due?: string;
+  /** 소장 권수 · 그중 대출가능 권수 */
+  copies?: number;
+  availableCopies?: number;
   note?: string;
 }
 
@@ -59,11 +62,22 @@ export function stateLabel(s: LibStatus | undefined): {
   if (!s) return { text: "확인 중", tone: "muted" };
   switch (s.state) {
     case "available":
-      return { text: "대여가능", sub: s.holds ? `예약 ${s.holds}명` : undefined, tone: "ok" };
+      // 여러 권 중 한 권이라도 대출가능이면 대여가능
+      return {
+        text: "대여가능",
+        sub: s.copies && s.copies > 1 ? `${s.copies}권 중 ${s.availableCopies ?? 1}권` : s.note,
+        tone: "ok",
+      };
     case "loaned":
       return {
         text: "불가 · 대출중",
-        sub: [s.holds ? `예약 ${s.holds}명` : "예약 가능", s.due ? `반납 ${s.due.slice(5)}` : ""].filter(Boolean).join(" · "),
+        sub: [
+          s.copies && s.copies > 1 ? `${s.copies}권 모두` : "",
+          s.holds ? `예약 ${s.holds}명` : "예약 가능",
+          s.due ? `반납 ${s.due.slice(5)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         tone: "wait",
       };
     case "owned":

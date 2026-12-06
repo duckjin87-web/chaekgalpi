@@ -23,7 +23,7 @@ const TONE: Record<string, string> = {
   muted: "bg-white text-stone-400 ring-stone-200",
 };
 
-/** 읽고 싶은 책 — 국립세종(1순위) · 세종시립(2순위) 대여 상태를 표로 */
+/** 읽고 싶은 책 — 국립세종도서관 대여 상태를 표로 (세종시립은 외부 조회를 막고 있어 보류) */
 export default function WishPage() {
   const allBooks = useLibraryStore((s) => s.books);
   const updateBook = useLibraryStore((s) => s.updateBook);
@@ -111,7 +111,7 @@ export default function WishPage() {
     <div className="paper-texture min-h-screen px-4 pb-28 pt-4">
       <header className="mb-3 flex items-end justify-between px-1">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[13px] font-semibold text-stone-500">국립세종 1순위 · 세종시립 2순위</span>
+          <span className="text-[13px] font-semibold text-stone-500">국립세종도서관 기준</span>
           <h1 className="font-serif text-[30px] font-extrabold leading-tight tracking-tight text-ink">읽고 싶은 책</h1>
         </div>
         <button
@@ -151,7 +151,7 @@ export default function WishPage() {
         </div>
       ) : (
         <div className="paper-card overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[340px] border-collapse text-left">
+          <table className="w-full border-collapse text-left">
             <caption className="sr-only">읽고 싶은 책의 도서관 대여 상태</caption>
             <thead>
               <tr className="border-b border-stone-200 text-[11px] font-semibold text-stone-500">
@@ -159,10 +159,7 @@ export default function WishPage() {
                   책
                 </th>
                 <th scope="col" className="px-1 py-2">
-                  국립세종
-                </th>
-                <th scope="col" className="px-1 py-2">
-                  세종시립
+                  국립세종 대여
                 </th>
                 <th scope="col" className="py-2 pl-1 pr-3">
                   전자책
@@ -195,9 +192,6 @@ export default function WishPage() {
                     </th>
                     <td className="px-1 py-2.5">
                       <StatusCell s={st?.nl} busy={busy && !st} onOpen={() => openLibrary("nl", b.title)} />
-                    </td>
-                    <td className="px-1 py-2.5">
-                      <StatusCell s={st?.city} busy={busy && !st} onOpen={() => openLibrary("city", b.title)} />
                     </td>
                     <td className="py-2.5 pl-1 pr-3">
                       <EbookCell e={st?.ebook} busy={busy && !st} />
@@ -265,7 +259,7 @@ export default function WishPage() {
 }
 
 function StatusCell({ s, busy, onOpen }: { s?: LibStatus; busy: boolean; onOpen: () => void }) {
-  const l = busy ? { text: "확인 중…", tone: "muted" as const, sub: undefined } : stateLabel(s);
+  const l = busy && !s ? { text: "확인 중…", tone: "muted" as const, sub: undefined } : stateLabel(s);
   return (
     <button
       onClick={onOpen}

@@ -20,6 +20,9 @@ interface LibStatus {
   holds?: number;
   /** 반납 예정일 */
   due?: string;
+  /** 소장 권수 · 그중 대출가능 권수 */
+  copies?: number;
+  availableCopies?: number;
   note?: string;
 }
 
@@ -201,6 +204,8 @@ interface NlItem {
   kind: string;
   where?: string;
   supplier?: string;
+  /** 이 책의 상세정보 · 자료상태 화면 주소 후보 */
+  links: string[];
 }
 
 /**
@@ -210,35 +215,73 @@ interface NlItem {
  * 대출 상태는 목록에 없고 '자료상태 미리보기'로 따로 불러온다 (그 주소는 probe2 로 확인 중).
  */
 function parseNlItems(html: string): NlItem[] {
-  // 책 구분 표시(도서명[…])가 HTML 주석 안에 있어서, 주석 기호만 지우고 글은 살린다
-  const text = plainText(html.replace(/<!--|-->/g, " "));
-  return text
+  // 책 구분 표시(도서명[…])가 HTML 주석 안에 있다. 원문을 책 단위로 잘라 각 조각에서 글과 링크를 읽는다.
+  return html
     .split("도서명[")
     .slice(1)
-    .map((chunk) => {
+    .map((raw) => {
+      const chunk = plainText(raw.replace(/<!--|-->/g, " "));
       const name = chunk.slice(0, chunk.indexOf("]")).trim();
       // "도서명[…], 저자[…]" 바로 뒤에 오는 자료 종류 (일반도서 · 전자책 · 어린이자료 …)
       const afterAuthor = chunk.replace(/^[^\]]*\]\s*(?:,\s*저자\[[^\]]*\])?/, "").slice(0, 60);
       const kind = afterAuthor.match(/([가-힣A-Za-z]{1,8}(?:도서|자료|책))/)?.[1] ?? "";
       const where = chunk.match(/자료있는곳:\s*([^·]+?)\s*(?:상세정보|·|$)/)?.[1]?.trim();
       const supplier = chunk.match(/공급사:\s*([^\s·※]+)/)?.[1];
-      return { name, kind, where, supplier };
+      // 상세정보 · 자료상태 미리보기 링크 (href 또는 onclick 안의 주소)
+      const links: string[] = [];
+      for (const m of raw.matchAll(/<a\b([^>]*)>([\s\S]{0,80}?)<\/a>/gi)) {
+        const label = m[2].replace(/<[^>]+>/g, "");
+        if (!/상세|자료상태|소장/.test(label)) continue;
+        const href = m[1].match(/href=["']([^"'#]+)["']/i)?.[1];
+        if (href && !href.startsWith("javascript")) links.push(href.replace(/&amp;/g, "&"));
+        const inJs = `${m[1]}`.match(/["'](\/[^"'\s]+\.do\?[^"']+)["']/)?.[1];
+        if (inJs) links.push(inJs.replace(/&amp;/g, "&"));
+      }
+      return { name, kind, where, supplier, links: [...new Set(links)] };
     })
     .filter((it) => it.name);
 }
 
-/** 제목이 같은 책 — 정확히 같으면 우선, 아니면 부제 · 판차만 다른 책 */
-function matchItem(items: NlItem[], title: string, ebook: boolean): NlItem | undefined {
+/** 제목이 같은 책 전부 — 똑같은 제목, 또는 부제 · 판차만 붙은 책 ("침묵"이 "침묵의 봄"에 걸리지 않게) */
+function matchItems(items: NlItem[], title: string, ebook: boolean): NlItem[] {
   const want = compact(title);
-  const pool = items.filter((it) => (ebook ? /전자/.test(it.kind) : !/전자|오디오|웹|온라인/.test(it.kind)));
-  return (
-    pool.find((it) => compact(it.name) === want) ??
-    // 부제 · 판차만 붙은 경우 ("침묵의 봄 : 개정판", "침묵의 봄 (양장)") — "침묵"이 "침묵의 봄"에 걸리지 않게
-    pool.find((it) => {
-      const t = title.trim();
-      return it.name.startsWith(t) && /^\s*[:：(\[\-–—,]/.test(it.name.slice(t.length));
-    })
-  );
+  const t = title.trim();
+  return items
+    .filter((it) => (ebook ? /전자/.test(it.kind) : !/전자|오디오|웹|온라인/.test(it.kind)))
+    .filter(
+      (it) =>
+        compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,]/.test(it.name.slice(t.length)))
+    );
+}
+
+interface Copies {
+  available: number;
+  loaned: number;
+  holds?: number;
+  due?: string;
+  url: string;
+  snippet?: string;
+}
+
+/**
+ * 상세정보 화면에서 권별 상태를 센다. 소장 정보 표가 있는 부분만 본다
+ * (화면 다른 곳의 안내 문구 '대출가능'을 세지 않으려고).
+ */
+async function countCopies(link: string): Promise<Copies | null> {
+  const url = new URL(link, "https://sejong.nl.go.kr/").toString();
+  const page = await fetchPage(url, 8000);
+  if (page.status >= 400) return null;
+  const text = plainText(page.html.replace(/<!--|-->/g, " "));
+  const start = text.search(/소장\s*정보|소장\s*사항|청구기호|등록번호|자료상태/);
+  if (start < 0) return null;
+  const area = text.slice(start, start + 4000);
+  const available = (area.match(/대출\s*가능|비치\s*중/g) ?? []).length;
+  const loaned = (area.match(/대출\s*중/g) ?? []).length;
+  const holds = Number(area.match(/예약\s*(?:자|인원|건수)?\s*:?\s*(\d{1,3})\s*(?:명|건)/)?.[1] ?? 0) || undefined;
+  const d = area.match(/반납\s*예정일?\s*:?\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+  const due = d ? `${d[1]}-${d[2].padStart(2, "0")}-${d[3].padStart(2, "0")}` : undefined;
+  if (!available && !loaned) return { available: 0, loaned: 0, url, snippet: area.slice(0, 400) };
+  return { available, loaned, holds, due, url, snippet: area.slice(0, 400) };
 }
 
 function esc(s: string) {
@@ -270,19 +313,35 @@ export default async function handler(req: any, res: any) {
     let ebook: { has: boolean | null; where?: string; note?: string } = { has: null, note: "확인 불가" };
 
     // 국립세종 — 책 단위로 나눠, 같은 제목의 종이책 · 전자책이 있는지 본다
-    const runNl = async (): Promise<LibStatus & { items?: NlItem[] }> => {
+    const runNl = async (): Promise<LibStatus & { items?: NlItem[]; copyPages?: unknown }> => {
       try {
         const { html } = await searchLib("nl", title);
         const items = parseNlItems(html);
-        const print = matchItem(items, title, false);
-        const eb = matchItem(items, title, true);
+        const prints = matchItems(items, title, false);
+        const eb = matchItems(items, title, true)[0];
         ebook = eb
           ? { has: true, where: "국립세종", note: `${eb.supplier ?? "전자책"} · 대출회원 전용` }
           : { has: false, where: "국립세종" };
-        const base: LibStatus = print
-          ? { state: "owned", note: print.where ? `${print.where}` : undefined }
-          : { state: items.length || /검색/.test(html) ? "none" : "unknown" };
-        return debug ? { ...base, items: items.slice(0, 8) } : base;
+        if (!prints.length) {
+          const base: LibStatus = { state: items.length || /검색/.test(html) ? "none" : "unknown" };
+          return debug ? { ...base, items: items.slice(0, 8) } : base;
+        }
+
+        // 같은 제목 책들(최대 3종)의 상세정보에서 권별 상태를 센다 — 한 권이라도 대출가능이면 대여가능
+        const links = prints.flatMap((p) => p.links.slice(0, 1)).slice(0, 3);
+        const counted = (await Promise.allSettled(links.map(countCopies)))
+          .map((r) => (r.status === "fulfilled" ? r.value : null))
+          .filter((c): c is Copies => !!c);
+        const available = counted.reduce((n, c) => n + c.available, 0);
+        const loaned = counted.reduce((n, c) => n + c.loaned, 0);
+        const holds = counted.reduce((n, c) => n + (c.holds ?? 0), 0) || undefined;
+        const due = counted.map((c) => c.due).filter(Boolean).sort()[0];
+        const where = prints[0].where;
+        let base: LibStatus;
+        if (available > 0) base = { state: "available", copies: available + loaned, availableCopies: available, note: where };
+        else if (loaned > 0) base = { state: "loaned", copies: loaned, holds, due, note: where };
+        else base = { state: "owned", note: where }; // 소장은 확인, 대출 상태는 못 읽음
+        return debug ? { ...base, items: prints, copyPages: counted } : base;
       } catch (err: any) {
         return { state: "unknown", note: `사이트 접속 안 됨 (${String(err?.message ?? err).slice(0, 80)})` };
       }
@@ -296,7 +355,11 @@ export default async function handler(req: any, res: any) {
         return { state: "unknown", note: "도서관 사이트가 외부 조회를 막고 있어요" };
       }
     };
-    const [nl, city] = await Promise.all([runNl(), runCity()]);
+    // 지금은 국립세종만 보여준다 (세종시립은 외부 조회를 막고 있음). city=1 이면 세종시립도 시도
+    const [nl, city] = await Promise.all([
+      runNl(),
+      req.query?.city === "1" ? runCity() : Promise.resolve<LibStatus>({ state: "unknown", note: "조회 안 함" }),
+    ]);
     const anyKnown = nl.state !== "unknown" || city.state !== "unknown";
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", anyKnown ? "public, s-maxage=300" : "no-store");

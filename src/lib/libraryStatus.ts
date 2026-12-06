@@ -1,6 +1,6 @@
 import type { Book } from "../types";
 
-export type LibState = "available" | "loaned" | "noloan" | "none" | "unknown";
+export type LibState = "available" | "loaned" | "noloan" | "owned" | "none" | "unknown";
 
 export interface LibStatus {
   state: LibState;
@@ -16,7 +16,7 @@ export interface BookLibStatus {
   /** 2순위: 세종시립도서관 */
   city: LibStatus;
   /** 전자책 — has: true/false, null 은 확인 불가 */
-  ebook: { has: boolean | null; state?: LibState; note?: string };
+  ebook: { has: boolean | null; state?: LibState; where?: string; note?: string };
 }
 
 const KEY = "chaekgalpi-lib-status";
@@ -51,7 +51,11 @@ export function libraryLink(lib: "nl" | "city", title: string): string {
 }
 
 /** 표에 보여줄 글과 색 */
-export function stateLabel(s: LibStatus | undefined): { text: string; sub?: string; tone: "ok" | "wait" | "none" | "muted" } {
+export function stateLabel(s: LibStatus | undefined): {
+  text: string;
+  sub?: string;
+  tone: "ok" | "wait" | "own" | "none" | "muted";
+} {
   if (!s) return { text: "확인 중", tone: "muted" };
   switch (s.state) {
     case "available":
@@ -62,6 +66,9 @@ export function stateLabel(s: LibStatus | undefined): { text: string; sub?: stri
         sub: [s.holds ? `예약 ${s.holds}명` : "예약 가능", s.due ? `반납 ${s.due.slice(5)}` : ""].filter(Boolean).join(" · "),
         tone: "wait",
       };
+    case "owned":
+      // 소장은 확인했지만 대출 상태는 아직 못 읽음 — 열어서 확인
+      return { text: "소장 중", sub: s.note ? `${s.note} · 대출 여부는 열어서 확인` : "대출 여부는 열어서 확인", tone: "own" };
     case "noloan":
       return { text: "불가 · 열람만", tone: "wait" };
     case "none":

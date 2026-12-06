@@ -12,7 +12,7 @@
  */
 
 type LibId = "nl" | "city";
-type State = "available" | "loaned" | "noloan" | "none" | "unknown";
+type State = "available" | "loaned" | "noloan" | "owned" | "none" | "unknown";
 
 interface LibStatus {
   state: State;
@@ -196,6 +196,51 @@ function classify(html: string, title: string): LibStatus & { snippet?: string }
   return { state: "unknown", note: "상태 글자를 찾지 못함", snippet };
 }
 
+interface NlItem {
+  name: string;
+  kind: string;
+  where?: string;
+  supplier?: string;
+}
+
+/**
+ * 국립세종 검색 결과를 책 단위로 나눈다.
+ * 화면 글: "도서명[침묵의 봄], 저자[…] --> 일반도서 … ·자료있는곳: 일반자료실(2층) 상세정보 [자료상태 미리보기]"
+ *         "도서명[침묵의 봄], 저자[…] --> 전자책 … ·공급사: YES24 …"
+ * 대출 상태는 목록에 없고 '자료상태 미리보기'로 따로 불러온다 (그 주소는 probe2 로 확인 중).
+ */
+function parseNlItems(html: string): NlItem[] {
+  // 책 구분 표시(도서명[…])가 HTML 주석 안에 있어서, 주석 기호만 지우고 글은 살린다
+  const text = plainText(html.replace(/<!--|-->/g, " "));
+  return text
+    .split("도서명[")
+    .slice(1)
+    .map((chunk) => {
+      const name = chunk.slice(0, chunk.indexOf("]")).trim();
+      // "도서명[…], 저자[…]" 바로 뒤에 오는 자료 종류 (일반도서 · 전자책 · 어린이자료 …)
+      const afterAuthor = chunk.replace(/^[^\]]*\]\s*(?:,\s*저자\[[^\]]*\])?/, "").slice(0, 60);
+      const kind = afterAuthor.match(/([가-힣A-Za-z]{1,8}(?:도서|자료|책))/)?.[1] ?? "";
+      const where = chunk.match(/자료있는곳:\s*([^·]+?)\s*(?:상세정보|·|$)/)?.[1]?.trim();
+      const supplier = chunk.match(/공급사:\s*([^\s·※]+)/)?.[1];
+      return { name, kind, where, supplier };
+    })
+    .filter((it) => it.name);
+}
+
+/** 제목이 같은 책 — 정확히 같으면 우선, 아니면 부제 · 판차만 다른 책 */
+function matchItem(items: NlItem[], title: string, ebook: boolean): NlItem | undefined {
+  const want = compact(title);
+  const pool = items.filter((it) => (ebook ? /전자/.test(it.kind) : !/전자|오디오|웹|온라인/.test(it.kind)));
+  return (
+    pool.find((it) => compact(it.name) === want) ??
+    // 부제 · 판차만 붙은 경우 ("침묵의 봄 : 개정판", "침묵의 봄 (양장)") — "침묵"이 "침묵의 봄"에 걸리지 않게
+    pool.find((it) => {
+      const t = title.trim();
+      return it.name.startsWith(t) && /^\s*[:：(\[\-–—,]/.test(it.name.slice(t.length));
+    })
+  );
+}
+
 function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
@@ -222,21 +267,128 @@ export default async function handler(req: any, res: any) {
       res.status(400).json({ error: "title 이 필요합니다." });
       return;
     }
-    const run = async (lib: LibId) => {
+    let ebook: { has: boolean | null; where?: string; note?: string } = { has: null, note: "확인 불가" };
+
+    // 국립세종 — 책 단위로 나눠, 같은 제목의 종이책 · 전자책이 있는지 본다
+    const runNl = async (): Promise<LibStatus & { items?: NlItem[] }> => {
       try {
-        const { html } = await searchLib(lib, title);
-        const r = classify(html, title);
-        return debug ? r : { ...r, snippet: undefined };
+        const { html } = await searchLib("nl", title);
+        const items = parseNlItems(html);
+        const print = matchItem(items, title, false);
+        const eb = matchItem(items, title, true);
+        ebook = eb
+          ? { has: true, where: "국립세종", note: `${eb.supplier ?? "전자책"} · 대출회원 전용` }
+          : { has: false, where: "국립세종" };
+        const base: LibStatus = print
+          ? { state: "owned", note: print.where ? `${print.where}` : undefined }
+          : { state: items.length || /검색/.test(html) ? "none" : "unknown" };
+        return debug ? { ...base, items: items.slice(0, 8) } : base;
       } catch (err: any) {
-        return { state: "unknown" as State, note: `사이트 접속 안 됨 (${String(err?.message ?? err).slice(0, 80)})` };
+        return { state: "unknown", note: `사이트 접속 안 됨 (${String(err?.message ?? err).slice(0, 80)})` };
       }
     };
-    const [nl, city] = await Promise.all([run("nl"), run("city")]);
+    const runCity = async (): Promise<LibStatus & { snippet?: string }> => {
+      try {
+        const { html } = await searchLib("city", title);
+        const r = classify(html, title);
+        return debug ? r : { ...r, snippet: undefined };
+      } catch {
+        return { state: "unknown", note: "도서관 사이트가 외부 조회를 막고 있어요" };
+      }
+    };
+    const [nl, city] = await Promise.all([runNl(), runCity()]);
     const anyKnown = nl.state !== "unknown" || city.state !== "unknown";
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", anyKnown ? "public, s-maxage=300" : "no-store");
-    // 전자책은 전자도서관 주소를 아직 확인하지 못해 '확인 불가'로 둔다 (probe로 확인 후 연결)
-    res.status(200).json({ nl, city, ebook: { has: null, note: "전자도서관 확인 전" } });
+    res.status(200).json({ nl, city, ebook });
+    return;
+  }
+
+  if (mode === "probe2") {
+    // '자료상태 미리보기'가 어디서 대출 상태를 불러오는지, 세종시립 접속, 세종 전자도서관 검색 방식을 점검
+    const out: Record<string, unknown> = { region: process.env.VERCEL_REGION ?? "unknown" };
+    const nlProbe = async () => {
+      const r: Record<string, unknown> = {};
+      try {
+        const { html } = await searchLib("nl", "침묵의 봄");
+        const at = html.indexOf("자료상태");
+        r.rawAround = at >= 0 ? html.slice(Math.max(0, at - 1800), at + 600).replace(/\s+/g, " ") : null;
+        const fnNames = [...(r.rawAround as string ?? "").matchAll(/(?:onclick|href)=["'](?:javascript:)?\s*([A-Za-z_$][\w$]*)\s*\(/gi)].map((m) => m[1]);
+        r.fnNames = [...new Set(fnNames)];
+        // 같은 화면 안의 함수 정의
+        r.inlineDefs = (r.fnNames as string[]).map((fn) => {
+          const i = html.search(new RegExp(`function\\s+${fn}\\s*\\(|${fn}\\s*=\\s*function`));
+          return { fn, def: i >= 0 ? html.slice(i, i + 1200).replace(/\s+/g, " ") : null };
+        });
+        // 외부 스크립트 안의 함수 정의
+        const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+          .map((m) => new URL(m[1], "https://sejong.nl.go.kr/").toString())
+          .filter((u) => u.includes("sejong.nl.go.kr") && !/jquery|swiper|slick|bootstrap/i.test(u))
+          .slice(0, 12);
+        r.scripts = srcs;
+        const defs: unknown[] = [];
+        await Promise.all(
+          srcs.map(async (u) => {
+            try {
+              const js = (await fetchPage(u, 6000)).html;
+              for (const fn of r.fnNames as string[]) {
+                const i = js.search(new RegExp(`function\\s+${fn}\\s*\\(|${fn}\\s*[:=]\\s*function`));
+                if (i >= 0) defs.push({ src: u, fn, def: js.slice(i, i + 1500).replace(/\s+/g, " ") });
+              }
+            } catch {
+              /* 다음 파일 */
+            }
+          })
+        );
+        r.scriptDefs = defs;
+        // 상세정보 화면에 대출 상태가 있는지
+        const detail = html.match(/href=["']([^"']*(?:Detail|detail)[^"']*)["']/)?.[1];
+        if (detail) {
+          const u = new URL(detail.replace(/&amp;/g, "&"), "https://sejong.nl.go.kr/").toString();
+          try {
+            const d = await fetchPage(u, 8000);
+            const t = plainText(d.html);
+            const i = t.search(/대출\s*가능|대출\s*중|자료상태|소장\s*정보/);
+            r.detail = { url: u, status: d.status, around: i >= 0 ? t.slice(Math.max(0, i - 200), i + 600) : t.slice(0, 400) };
+          } catch (err: any) {
+            r.detail = { url: u, error: String(err?.message ?? err) };
+          }
+        }
+      } catch (err: any) {
+        r.error = String(err?.message ?? err);
+      }
+      return r;
+    };
+    const cityProbe = async () => {
+      const targets = ["https://lib.sejong.go.kr/", "https://www.sejong.go.kr/", "https://ebook.sejong.go.kr/library/"];
+      const rs = await Promise.allSettled(targets.map((u) => fetchPage(u, 15000)));
+      return Object.fromEntries(
+        targets.map((u, i) => {
+          const r = rs[i];
+          if (r.status === "rejected") return [u, { error: String(r.reason?.message ?? r.reason) }];
+          const html = r.value.html;
+          return [
+            u,
+            {
+              status: r.value.status,
+              finalUrl: r.value.url,
+              title: html.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim(),
+              forms: findSearchForms(html, r.value.url).slice(0, 2),
+              searchHints: [...html.matchAll(/["']([^"'\s]*(?:search|Search|srch|keyword)[^"'\s]*)["']/g)]
+                .map((m) => m[1])
+                .filter((v, k, arr) => arr.indexOf(v) === k)
+                .slice(0, 20),
+            },
+          ];
+        })
+      );
+    };
+    const [nlR, cityR] = await Promise.all([nlProbe(), cityProbe()]);
+    out.nl = nlR;
+    out.sites = cityR;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.status(200).send(JSON.stringify(out, null, 2));
     return;
   }
 

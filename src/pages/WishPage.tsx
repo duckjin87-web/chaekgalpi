@@ -18,6 +18,7 @@ const TONE: Record<string, string> = {
   // 대여가능은 테마 색과 상관없이 늘 초록
   ok: "bg-[#e7f6ec] text-[#17703a] ring-[#17703a]/30",
   wait: "bg-amber-50 text-amber-900 ring-amber-600/30",
+  own: "bg-sky-50 text-sky-900 ring-sky-600/25",
   none: "bg-stone-100 text-stone-500 ring-stone-300",
   muted: "bg-white text-stone-400 ring-stone-200",
 };
@@ -280,13 +281,20 @@ function StatusCell({ s, busy, onOpen }: { s?: LibStatus; busy: boolean; onOpen:
 
 function EbookCell({ e, busy }: { e?: BookLibStatus["ebook"]; busy: boolean }) {
   if (busy || !e) return <span className="text-[11px] text-stone-400">확인 중</span>;
-  if (e.has === null) return <span className="text-[11px] text-stone-400" title={e.note}>? 확인 전</span>;
-  if (!e.has) return <span className="text-[13px] font-bold text-stone-400">X</span>;
+  if (e.has === null) return <span className="text-[11px] text-stone-400" title={e.note}>? 확인 불가</span>;
+  if (!e.has)
+    return (
+      <span className="flex flex-col text-[11px] leading-tight text-stone-400">
+        <span className="text-[13px] font-bold">X</span>
+        {e.where && <span>{e.where}</span>}
+      </span>
+    );
   return (
     <span className="flex flex-col text-[11px] leading-tight">
       <span className="text-[13px] font-bold text-[#17703a]">O</span>
-      <span className={e.state === "available" ? "text-[#17703a]" : "text-amber-700"}>
-        {e.state === "available" ? "대여가능" : "대여중"}
+      {e.where && <span className="font-semibold text-stone-700">{e.where}</span>}
+      <span className={e.state === "available" ? "text-[#17703a]" : e.state ? "text-amber-700" : "text-stone-500"}>
+        {e.state === "available" ? "대여가능" : e.state === "loaned" ? "대여중" : e.note ?? "대여 여부는 열어서"}
       </span>
     </span>
   );

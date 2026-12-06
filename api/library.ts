@@ -55,8 +55,9 @@ interface SearchForm {
 async function fetchPage(
   url: string,
   ms = 8000,
-  post?: Record<string, string>
-): Promise<{ status: number; url: string; html: string }> {
+  post?: Record<string, string>,
+  extraHeaders: Record<string, string> = {}
+): Promise<{ status: number; url: string; html: string; cookie: string }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -70,9 +71,13 @@ async function fetchPage(
         Accept: "text/html,*/*",
         "Accept-Language": "ko-KR,ko;q=0.9",
         ...(post ? { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", Referer: url } : {}),
+        ...extraHeaders,
       },
     });
-    return { status: r.status, url: r.url || url, html: await r.text() };
+    // 같은 접속(세션)으로 이어서 부를 때 쓰려고 쿠키를 모아 둔다
+    const setCookies: string[] = (r.headers as any).getSetCookie?.() ?? [];
+    const cookie = setCookies.map((c) => c.split(";")[0]).join("; ");
+    return { status: r.status, url: r.url || url, html: await r.text(), cookie };
   } catch (err: any) {
     throw new Error(err?.name === "AbortError" ? `timeout ${ms}ms` : String(err?.cause?.code ?? err?.message ?? err));
   } finally {
@@ -145,13 +150,13 @@ async function discover(lib: LibId): Promise<{ home: string; form: SearchForm | 
 }
 
 /** 그 도서관 검색 양식으로 제목을 검색한 결과 화면 */
-async function searchLib(lib: LibId, q: string): Promise<{ html: string; url: string }> {
+async function searchLib(lib: LibId, q: string): Promise<{ html: string; url: string; cookie?: string }> {
   const { form, error } = await discover(lib);
   if (!form) throw new Error(error || "검색 양식을 찾지 못함");
   const fields = { ...form.hidden, [form.queryField]: q };
   if (form.method === "post") {
     const r = await fetchPage(form.action, 10000, fields);
-    return { html: r.html, url: form.action };
+    return { html: r.html, url: form.action, cookie: r.cookie };
   }
   const u = new URL(form.action);
   for (const [k, v] of Object.entries(fields)) u.searchParams.set(k, v);
@@ -206,6 +211,9 @@ interface NlItem {
   supplier?: string;
   /** 이 책의 상세정보 · 자료상태 화면 주소 후보 */
   links: string[];
+  /** 자료상태 미리보기에 쓰는 책 번호 (예: SH1_KMO201320480) */
+  recKey?: string;
+  part?: string;
 }
 
 /**
@@ -237,7 +245,12 @@ function parseNlItems(html: string): NlItem[] {
         const inJs = `${m[1]}`.match(/["'](\/[^"'\s]+\.do\?[^"']+)["']/)?.[1];
         if (inJs) links.push(inJs.replace(/&amp;/g, "&"));
       }
-      return { name, kind, where, supplier, links: [...new Set(links)] };
+      // 표지 링크: /search/searchDetail.do?rec_key=…  /  자료상태: fn_searchStorageDetail('ctrl','rec_key','part','n')
+      const detailHref = raw.match(/href=["'](\/search\/searchDetail\.do\?[^"']+)["']/)?.[1];
+      if (detailHref) links.unshift(detailHref.replace(/&amp;/g, "&"));
+      const st = raw.match(/fn_searchStorageDetail\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/);
+      const recKey = st?.[2] || raw.match(/rec_key=([A-Za-z0-9_]+)/)?.[1] || raw.match(/goDetail\(\s*'([^']+)'/)?.[1];
+      return { name, kind, where, supplier, links: [...new Set(links)], recKey, part: st?.[3] ?? "" };
     })
     .filter((it) => it.name);
 }
@@ -252,6 +265,78 @@ function matchItems(items: NlItem[], title: string, ebook: boolean): NlItem[] {
       (it) =>
         compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,]/.test(it.name.slice(t.length)))
     );
+}
+
+/** 검색 결과 화면의 resultForm 값 (도서관 화면의 $('#resultForm').serialize() 와 같게) */
+function resultFormFields(html: string): Record<string, string> {
+  const m = html.match(/<form\b[^>]*(?:id|name)=["']resultForm["'][^>]*>([\s\S]*?)<\/form>/i);
+  const fields: Record<string, string> = {};
+  if (!m) return fields;
+  for (const tag of m[1].match(/<input\b[^>]*>/gi) ?? []) {
+    const name = attr(tag, "name");
+    if (!name) continue;
+    const type = (attr(tag, "type") ?? "text").toLowerCase();
+    if ((type === "checkbox" || type === "radio") && !/\bchecked\b/i.test(tag)) continue;
+    if (type === "button" || type === "submit" || type === "image") continue;
+    if (!(name in fields)) fields[name] = attr(tag, "value") ?? "";
+  }
+  for (const sm of m[1].matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const name = attr(`<select ${sm[1]}>`, "name");
+    if (!name) continue;
+    const opt = sm[2].match(/<option\b[^>]*\bselected\b[^>]*>/i)?.[0] ?? sm[2].match(/<option\b[^>]*>/i)?.[0];
+    fields[name] = opt ? attr(opt, "value") ?? "" : "";
+  }
+  return fields;
+}
+
+/**
+ * 자료상태 미리보기와 같은 방법으로 권별 상태를 받는다.
+ * POST /search/searchStorageDetail.do (resultForm + rec_key, part) → { result: [ {청구기호, 자료있는곳, 자료상태, 반납예정일 …} ] }
+ */
+async function storageDetail(
+  recKey: string,
+  part: string,
+  form: Record<string, string>,
+  cookie?: string
+): Promise<Copies | null> {
+  const url = "https://sejong.nl.go.kr/search/searchStorageDetail.do";
+  const r = await fetchPage(url, 8000, { ...form, rec_key: recKey, part }, {
+    Accept: "application/json, text/javascript, */*; q=0.01",
+    "X-Requested-With": "XMLHttpRequest",
+    Referer: "https://sejong.nl.go.kr/search/searchStorage.do",
+    ...(cookie ? { Cookie: cookie } : {}),
+  });
+  let data: any;
+  try {
+    data = JSON.parse(r.html);
+  } catch {
+    return null;
+  }
+  const rows: any[] = Array.isArray(data?.result) ? data.result : [];
+  if (!rows.length) return null;
+  let available = 0;
+  let loaned = 0;
+  let holds = 0;
+  const dues: string[] = [];
+  for (const row of rows) {
+    const v = Object.values(row ?? {})
+      .map((x) => String(x ?? ""))
+      .join(" ");
+    if (/대출\s*가능|비치\s*중|이용\s*가능/.test(v)) available += 1;
+    else if (/대출\s*중|대출불가\s*\(?대출|반납\s*예정/.test(v)) loaned += 1;
+    const h = v.match(/예약\s*(?:자|인원)?\s*:?\s*(\d{1,3})/);
+    if (h) holds += Number(h[1]);
+    const d = v.match(/(20\d{2})[.\-/]?(\d{2})[.\-/]?(\d{2})/);
+    if (d && /대출\s*중|반납/.test(v)) dues.push(`${d[1]}-${d[2]}-${d[3]}`);
+  }
+  return {
+    available,
+    loaned,
+    holds: holds || undefined,
+    due: dues.sort()[0],
+    url,
+    snippet: JSON.stringify(rows).slice(0, 600),
+  };
 }
 
 interface Copies {
@@ -315,7 +400,7 @@ export default async function handler(req: any, res: any) {
     // 국립세종 — 책 단위로 나눠, 같은 제목의 종이책 · 전자책이 있는지 본다
     const runNl = async (): Promise<LibStatus & { items?: NlItem[]; copyPages?: unknown }> => {
       try {
-        const { html } = await searchLib("nl", title);
+        const { html, cookie } = await searchLib("nl", title);
         const items = parseNlItems(html);
         const prints = matchItems(items, title, false);
         const eb = matchItems(items, title, true)[0];
@@ -328,8 +413,20 @@ export default async function handler(req: any, res: any) {
         }
 
         // 같은 제목 책들(최대 3종)의 상세정보에서 권별 상태를 센다 — 한 권이라도 대출가능이면 대여가능
-        const links = prints.flatMap((p) => p.links.slice(0, 1)).slice(0, 3);
-        const counted = (await Promise.allSettled(links.map(countCopies)))
+        // 1) 자료상태 미리보기와 같은 경로, 2) 안 되면 상세정보 화면
+        const form = resultFormFields(html);
+        const targets = prints.slice(0, 3);
+        const counted = (
+          await Promise.allSettled(
+            targets.map(async (p) => {
+              if (p.recKey) {
+                const viaAjax = await storageDetail(p.recKey, p.part ?? "", form, cookie).catch(() => null);
+                if (viaAjax) return viaAjax;
+              }
+              return p.links[0] ? countCopies(p.links[0]) : null;
+            })
+          )
+        )
           .map((r) => (r.status === "fulfilled" ? r.value : null))
           .filter((c): c is Copies => !!c);
         const available = counted.reduce((n, c) => n + c.available, 0);

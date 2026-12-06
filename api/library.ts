@@ -341,7 +341,40 @@ export default async function handler(req: any, res: any) {
         if (available > 0) base = { state: "available", copies: available + loaned, availableCopies: available, note: where };
         else if (loaned > 0) base = { state: "loaned", copies: loaned, holds, due, note: where };
         else base = { state: "owned", note: where }; // 소장은 확인, 대출 상태는 못 읽음
-        return debug ? { ...base, items: prints, copyPages: counted } : base;
+        if (!debug) return base;
+        // 진단: 첫 번째 같은 제목 책의 원래 화면 조각과, 그 안 버튼이 부르는 스크립트 함수 정의
+        const rawChunk =
+          html
+            .split("도서명[")
+            .slice(1)
+            .find((r) => r.startsWith(prints[0].name)) ?? "";
+        const raw = rawChunk.slice(0, 3500).replace(/\s+/g, " ");
+        const fnNames = [
+          ...new Set([...rawChunk.matchAll(/(?:onclick|href)\s*=\s*["'](?:javascript:)?\s*([A-Za-z_$][\w$.]*)\s*\(/gi)].map((m) => m[1])),
+        ].slice(0, 6);
+        const defs: { fn: string; src: string; def: string }[] = [];
+        const findDef = (code: string, src: string) => {
+          for (const fn of fnNames) {
+            const name = fn.split(".").pop()!;
+            const i = code.search(new RegExp(`function\\s+${name}\\s*\\(|${name}\\s*[:=]\\s*function`));
+            if (i >= 0) defs.push({ fn, src, def: code.slice(i, i + 1500).replace(/\s+/g, " ") });
+          }
+        };
+        findDef(html, "검색 결과 화면");
+        const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+          .map((m) => new URL(m[1], "https://sejong.nl.go.kr/").toString())
+          .filter((u) => u.includes("sejong.nl.go.kr") && !/jquery|swiper|slick|bootstrap/i.test(u))
+          .slice(0, 12);
+        await Promise.all(
+          srcs.map(async (u) => {
+            try {
+              findDef((await fetchPage(u, 6000)).html, u);
+            } catch {
+              /* 다음 파일 */
+            }
+          })
+        );
+        return { ...base, items: prints, copyPages: counted, raw, fnNames, fnDefs: defs.slice(0, 6) } as never;
       } catch (err: any) {
         return { state: "unknown", note: `사이트 접속 안 됨 (${String(err?.message ?? err).slice(0, 80)})` };
       }

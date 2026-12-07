@@ -61,6 +61,28 @@ export default function WishPage() {
       /* 무시 */
     }
   }
+  // 정렬: 최근 담은 순 / 제목 오름차순 / 제목 내림차순 (선택 기억)
+  const [sort, setSort] = useState<"recent" | "asc" | "desc">(() => {
+    try {
+      const v = localStorage.getItem("chaekgalpi-wish-sort");
+      return v === "asc" || v === "desc" ? v : "recent";
+    } catch {
+      return "recent";
+    }
+  });
+  function changeSort(v: "recent" | "asc" | "desc") {
+    setSort(v);
+    try {
+      localStorage.setItem("chaekgalpi-wish-sort", v);
+    } catch {
+      /* 무시 */
+    }
+  }
+  const rows = useMemo(() => {
+    if (sort === "recent") return books;
+    const dir = sort === "asc" ? 1 : -1;
+    return [...books].sort((a, b) => dir * cleanTitle(a.title).localeCompare(cleanTitle(b.title), "ko", { numeric: true }));
+  }, [books, sort]);
   const picked = books.filter((b) => selected.has(b.id));
   const allPicked = books.length > 0 && picked.length === books.length;
   function toggleAll() {
@@ -197,6 +219,29 @@ export default function WishPage() {
         {scope === "ebook" && <span className="whitespace-nowrap text-[11px] text-stone-400">빠름</span>}
       </div>
 
+      <div className="mb-2 flex items-center gap-2 px-1 text-xs">
+        <span className="whitespace-nowrap font-semibold text-stone-500">정렬</span>
+        <div className="flex rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="정렬">
+          {(
+            [
+              ["recent", "최근 담은 순"],
+              ["asc", "제목 오름차순 ↑"],
+              ["desc", "제목 내림차순 ↓"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="radio"
+              aria-checked={sort === v}
+              onClick={() => changeSort(v)}
+              className={`h-7 whitespace-nowrap rounded-full px-2.5 font-semibold ${sort === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {notice && <p className="mb-2 px-1 text-xs text-emerald-700">{notice}</p>}
 
       {books.length === 0 ? (
@@ -207,39 +252,54 @@ export default function WishPage() {
         </div>
       ) : (
         <div className="wish-grid-wrap paper-card overflow-auto rounded-2xl">
-          <table className="wish-grid w-full min-w-[372px] whitespace-nowrap text-center">
+          <table className="wish-grid w-full whitespace-nowrap text-center">
+            {/* 한 화면 폭에 맞춘 열 너비 */}
+            <colgroup>
+              <col style={{ width: 26 }} />
+              <col />
+              <col style={{ width: 26 }} />
+              <col style={{ width: 40 }} />
+              <col style={{ width: 32 }} />
+              <col style={{ width: 44 }} />
+              <col style={{ width: 30 }} />
+              <col style={{ width: 38 }} />
+            </colgroup>
             <caption className="sr-only">읽고 싶은 책의 국립세종도서관 소장 · 대여 상태</caption>
             <thead>
-              <tr className="text-[11px] font-semibold text-stone-500">
+              <tr className="text-[10px] font-semibold text-stone-500">
                 <th scope="col" rowSpan={2} className="freeze-1 align-middle">
                   <input
                     type="checkbox"
                     checked={allPicked}
                     onChange={toggleAll}
                     aria-label="전체 선택"
-                    className="h-4 w-4 accent-emerald-600"
+                    className="h-3.5 w-3.5 accent-emerald-600"
                   />
                 </th>
-                <th scope="col" rowSpan={2} className="freeze-2 px-1.5 text-left align-middle">
-                  책 제목
+                <th scope="col" rowSpan={2} className="freeze-2 px-1 text-left align-middle"
+                  aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : "none"}
+                >
+                  <button onClick={() => changeSort(sort === "asc" ? "desc" : "asc")} className="font-semibold">
+                    책 제목 {sort === "asc" ? "↑" : sort === "desc" ? "↓" : ""}
+                  </button>
                 </th>
                 <th scope="colgroup" colSpan={5} className="head-1 px-1 text-stone-700">
                   국립세종
                 </th>
-                <th scope="col" rowSpan={2} className="px-1.5 align-middle">
+                <th scope="col" rowSpan={2} className="px-0 align-middle">
                   링크
                 </th>
               </tr>
-              <tr className="text-[10px] font-semibold tracking-tight text-stone-500">
-                <th scope="col" className="head-2 px-1">보유</th>
-                <th scope="col" className="head-2 px-1">대여가능</th>
-                <th scope="col" className="head-2 px-1">예약중</th>
-                <th scope="col" className="head-2 px-1">서가배치</th>
-                <th scope="col" className="head-2 px-1">전자책</th>
+              <tr className="text-[9px] font-semibold tracking-tighter text-stone-500">
+                <th scope="col" className="head-2 px-0">보유</th>
+                <th scope="col" className="head-2 px-0">대여가능</th>
+                <th scope="col" className="head-2 px-0">예약중</th>
+                <th scope="col" className="head-2 px-0">서가배치</th>
+                <th scope="col" className="head-2 px-0">전자책</th>
               </tr>
             </thead>
             <tbody>
-              {books.map((b) => {
+              {rows.map((b) => {
                 const st = statuses[b.id];
                 const busy = checking.has(b.id) && !st;
                 const nl = st?.nl;
@@ -255,26 +315,16 @@ export default function WishPage() {
                         checked={selected.has(b.id)}
                         onChange={() => toggle(b.id)}
                         aria-label={`${cleanTitle(b.title)} 조회 선택`}
-                        className="h-4 w-4 accent-emerald-600"
+                        className="h-3.5 w-3.5 accent-emerald-600"
                       />
                     </td>
-                    <th scope="row" className="freeze-2 px-1.5 py-2 text-left font-normal">
+                    <th scope="row" className="freeze-2 px-1 py-2 text-left font-normal">
                       <TLink to={`/book/${b.id}`} className="block" title={cleanTitle(b.title)}>
                         {/* 책 제목만 — 칸을 넘으면 … */}
-                        <span className="block truncate text-[13px] font-semibold leading-snug text-stone-900">
+                        <span className="block truncate text-[12px] font-semibold leading-snug text-stone-900">
                           {cleanTitle(b.title)}
                         </span>
                       </TLink>
-                      {checking.has(b.id) ? (
-                        <span className="block truncate text-[10px] leading-tight text-stone-400">조회 중…</span>
-                      ) : st?.nl ? (
-                        <span className="block truncate text-[10px] leading-tight text-stone-400">
-                          {fmtAt(st.at)} 조회
-                          {st.ebookAt && st.ebookAt > st.at ? " · 전자책 갱신" : ""}
-                        </span>
-                      ) : st?.ebookAt ? (
-                        <span className="block truncate text-[10px] leading-tight text-stone-400">전자책만 {fmtAt(st.ebookAt)}</span>
-                      ) : null}
                       {nl?.state === "unknown" && nl.note && (
                         <span className="block truncate text-[10px] leading-tight text-stone-400">{nl.note}</span>
                       )}
@@ -287,10 +337,10 @@ export default function WishPage() {
                         </button>
                       ) : null}
                     </th>
-                    <td className="px-1 py-2 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
-                    <td className="px-1 py-2">
+                    <td className="px-0 py-2 text-[12px] font-semibold tabular-nums text-stone-700">{c.total}</td>
+                    <td className="px-0 py-2">
                       <span
-                        className={`inline-flex min-w-[28px] justify-center rounded-md px-1.5 py-0.5 text-[13px] font-bold tabular-nums ${
+                        className={`inline-flex min-w-[22px] justify-center rounded-md px-1 py-0.5 text-[12px] font-bold tabular-nums ${
                           c.availableNum > 0 ? "bg-[#e7f6ec] text-[#17703a]" : "text-stone-400"
                         }`}
                       >
@@ -298,14 +348,14 @@ export default function WishPage() {
                       </span>
                     </td>
                     <td
-                      className={`px-1 py-2 text-[13px] font-semibold tabular-nums ${
+                      className={`px-0 py-2 text-[12px] font-semibold tabular-nums ${
                         c.holdsNum > 0 ? "text-amber-700" : "text-stone-400"
                       }`}
                     >
                       {c.holds}
                     </td>
-                    <td className="px-1 py-2 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
-                    <td className="px-1 py-2 text-[13px] font-bold">
+                    <td className="truncate px-0 py-2 text-[10px] leading-tight tracking-tighter text-stone-600">{c.shelf}</td>
+                    <td className="px-0 py-2 text-[12px] font-bold">
                       {busy || !st ? (
                         <span className="text-stone-300">…</span>
                       ) : st.ebook.has === null ? (
@@ -316,11 +366,11 @@ export default function WishPage() {
                         <span className="text-stone-400">X</span>
                       )}
                     </td>
-                    <td className="px-1.5 py-2">
+                    <td className="px-0 py-2">
                       <button
                         onClick={() => openLibrary("nl", cleanTitle(b.title))}
                         aria-label={`${cleanTitle(b.title)} 국립세종도서관에서 열기`}
-                        className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-stone-300 px-2 text-[11px] font-semibold text-stone-700 active:bg-stone-100"
+                        className="inline-flex h-7 items-center whitespace-nowrap rounded-md border border-stone-300 px-1.5 text-[10px] font-semibold text-stone-700 active:bg-stone-100"
                       >
                         열기
                       </button>
@@ -336,7 +386,7 @@ export default function WishPage() {
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
         <b>대여가능</b>은 지금 빌릴 수 있는 권수(서고 책은 온라인 신청 후), <b>예약중</b>은 예약자 몫으로 묶여 있는 권수예요(서가에 있어도 예약자가 먼저). <b>링크</b>의 ‘열기’를 누르면
         <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 왼쪽에 <b>체크한 책만</b>
-        ‘선택 조회’로 새로 불러오고, 나머지는 마지막 조회 결과가 그대로 남아요(제목 아래 조회 시각). 조회 조건을 <b>전자책만</b>으로 바꾸면 전자책 O/X만 빠르게 확인하고 다른 칸은 그대로 둬요.
+        ‘선택 조회’로 새로 불러오고, 나머지는 마지막 조회 결과가 그대로 남아요. 조회 조건을 <b>전자책만</b>으로 바꾸면 전자책 O/X만 빠르게 확인하고 다른 칸은 그대로 둬요.
       </p>
 
       {adding && (

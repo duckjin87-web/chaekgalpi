@@ -24,6 +24,8 @@ export default function BookmoryImport() {
   const hasGoal = useLibraryStore((s) => s.dailyGoalMin != null);
   const setDailyGoal = useLibraryStore((s) => s.setDailyGoal);
   const [goalMin, setGoalMin] = useState<number | undefined>();
+  const existingYearly = useLibraryStore((s) => s.yearlyGoals);
+  const setYearlyGoal = useLibraryStore((s) => s.setYearlyGoal);
   const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<BookmoryBook[] | null>(null);
   const [pick, setPick] = useState<Record<BookStatus, boolean>>({ 완독: true, 읽는중: false, 읽고싶음: false });
@@ -52,7 +54,9 @@ export default function BookmoryImport() {
     setBusy(true);
     setNote(null);
     try {
-      const { books: list, goalMin: g } = await parseBookmory(f);
+      const { books: list, goalMin: g, yearlyGoals: yg } = await parseBookmory(f);
+      // 목표 설정은 책을 새로 가져오지 않아도 바로 반영 (아직 정하지 않은 것만)
+      for (const [y, n] of Object.entries(yg ?? {})) if (!existingYearly?.[y]) setYearlyGoal(Number(y), n);
       if (!list.length) throw new Error("가져올 책이 없어요");
       setItems(list);
       setGoalMin(g);
@@ -72,6 +76,7 @@ export default function BookmoryImport() {
     const n = importBooks(selected);
     const goalSet = !hasGoal && !!goalMin;
     if (goalSet) setDailyGoal(goalMin!);
+    // 연간 완독 목표: 아직 정하지 않은 해만 북모리 값으로
     setNote({
       ok: true,
       text: `${n}권을 가져왔어요.${goalSet ? ` 하루 독서 목표도 북모리 설정대로 ${goalMin}분으로 맞췄어요.` : ""} 서재의 달력·독서 습관에서 확인해 보세요.`,

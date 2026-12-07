@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Book } from "../../types";
+import StatsPanel from "./StatsPanel";
 
 interface Props {
   books: Book[];
@@ -44,6 +45,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
   const today = dayStart(new Date());
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [showReading, setShowReading] = useState(false);
+  const [view, setView] = useState<"calendar" | "stats">("calendar");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -153,6 +155,30 @@ export default function ReadingCalendar({ books, onClose }: Props) {
           </button>
         </div>
 
+        <div className="flex gap-1 border-b border-stone-200 px-4 py-2" role="tablist">
+          {(
+            [
+              ["calendar", "달력"],
+              ["stats", "통계"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold ${view === v ? "bg-stone-900 text-white" : "text-stone-500"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === "stats" ? (
+          <div className="overflow-y-auto px-3 pb-6 pt-3">
+            <StatsPanel books={books} month={cursor} />
+          </div>
+        ) : (
         <div className="overflow-y-auto px-3 pb-6 pt-2">
           <label className="mb-2 flex items-center justify-end gap-1.5 px-1 text-[12px] text-stone-500">
             <input type="checkbox" checked={showReading} onChange={(e) => setShowReading(e.target.checked)} />
@@ -296,6 +322,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
             </ul>
           )}
         </div>
+        )}
       </div>
     </div>
   );

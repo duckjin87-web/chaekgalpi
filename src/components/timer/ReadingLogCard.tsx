@@ -13,6 +13,8 @@ export default function ReadingLogCard({ book }: { book: Book }) {
   const setOpen = useTimerStore((s) => s.setOpen);
   const removeSession = useLibraryStore((s) => s.removeSession);
   const [all, setAll] = useState(false);
+  // 기록 히스토리는 기본으로 접어 둔다
+  const [histOpen, setHistOpen] = useState(false);
 
   const stats = bookTimeStats(book);
   const isEbook = book.bookType === "전자책";
@@ -63,7 +65,17 @@ export default function ReadingLogCard({ book }: { book: Book }) {
       )}
 
       {list.length > 0 && (
-        <ul className="mt-3 divide-y divide-stone-200 border-t border-stone-200">
+        <button
+          onClick={() => setHistOpen((v) => !v)}
+          aria-expanded={histOpen}
+          className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-2.5 text-[12px] font-semibold text-stone-500"
+        >
+          기록 히스토리 {list.length}개
+          <span className={`transition-transform ${histOpen ? "rotate-180" : ""}`}>▾</span>
+        </button>
+      )}
+      {histOpen && list.length > 0 && (
+        <ul className="mt-1 divide-y divide-stone-200">
           {shown.map((s) => {
             const d = new Date(s.start);
             return (
@@ -92,7 +104,7 @@ export default function ReadingLogCard({ book }: { book: Book }) {
           })}
         </ul>
       )}
-      {list.length > 5 && (
+      {histOpen && list.length > 5 && (
         <button onClick={() => setAll((v) => !v)} className="mt-1 w-full py-1 text-[12px] font-semibold text-emerald-700">
           {all ? "접기" : `기록 ${list.length}개 모두 보기`}
         </button>

@@ -19,6 +19,9 @@ interface LibraryState {
   /** 하루 독서 목표(분) — 없으면 기본값 */
   dailyGoalMin?: number;
   setDailyGoal: (min: number) => void;
+  /** 연도별 완독 목표(권) */
+  yearlyGoals?: Record<string, number>;
+  setYearlyGoal: (year: number, books: number) => void;
 
   /** 타이머/기록 한 번 저장 — 페이지가 있으면 현재 페이지도 갱신 */
   logSession: (bookId: string, s: ReadingSession) => void;
@@ -148,6 +151,11 @@ export const useLibraryStore = create<LibraryState>()(
         }),
 
       setDailyGoal: (min: number) => set({ dailyGoalMin: Math.max(5, Math.min(600, Math.round(min))) }),
+
+      setYearlyGoal: (year: number, books: number) =>
+        set((state: LibraryState) => ({
+          yearlyGoals: { ...(state.yearlyGoals ?? {}), [String(year)]: Math.max(1, Math.min(999, Math.round(books))) },
+        })),
 
       logSession: (bookId: string, sess: ReadingSession) =>
         set((state: LibraryState) => ({

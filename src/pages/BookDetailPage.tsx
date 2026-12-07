@@ -40,7 +40,6 @@ export default function BookDetailPage() {
   const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "review" ? "review" : "mindmap");
   const [showEditModal, setShowEditModal] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
-  const [descExpanded, setDescExpanded] = useState(false);
   const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
   const [statusMenu, setStatusMenu] = useState(false);
@@ -513,26 +512,12 @@ export default function BookDetailPage() {
             {/* 독서 타이머 · 기록 히스토리 */}
             <ReadingLogCard book={book} />
 
-            {/* 책 소개 */}
+            {/* 책 소개 — 기본은 접힘 */}
             {book.description && (
-              <div className="rounded-xl paper-card border border-stone-200/60 p-4">
-                <p className="mb-1.5 text-xs font-medium text-stone-500">책 소개</p>
-                <p
-                  className={`whitespace-pre-line text-sm leading-relaxed text-stone-700 ${
-                    descExpanded ? "" : "line-clamp-3"
-                  }`}
-                >
-                  {book.description}
-                </p>
-                {book.description.length > 80 && (
-                  <button
-                    onClick={() => setDescExpanded((v) => !v)}
-                    className="mt-1 text-xs text-emerald-700 hover:underline"
-                  >
-                    {descExpanded ? "접기" : "더보기"}
-                  </button>
-                )}
-              </div>
+              <details className="rounded-xl paper-card border border-stone-200/60 p-4">
+                <summary className="cursor-pointer text-xs font-medium text-stone-500">책 소개</summary>
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-stone-700">{book.description}</p>
+              </details>
             )}
 
             {/* 목차 */}
@@ -549,9 +534,11 @@ export default function BookDetailPage() {
               </details>
             )}
 
-            {/* 태그 */}
+            {/* 태그 — 기본은 접힘 */}
             {book.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <details className="rounded-xl paper-card border border-stone-200/60 p-4">
+                <summary className="cursor-pointer text-xs font-medium text-stone-500">태그 ({book.tags.length})</summary>
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {book.tags.map((t) => (
                   <span
                     key={t}
@@ -561,6 +548,7 @@ export default function BookDetailPage() {
                   </span>
                 ))}
               </div>
+              </details>
             )}
 
           {book.readingPrompts && (

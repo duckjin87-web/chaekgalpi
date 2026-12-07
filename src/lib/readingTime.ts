@@ -114,3 +114,34 @@ export function bookTimeStats(book: Book): BookTimeStats {
   const etaSec = perHour && left > 0 && book.status !== "완독" ? (left / perHour) * 3600 : null;
   return { totalSec, count: ss.filter((s) => s.sec).length, perHour, etaSec };
 }
+
+export interface SessionStat {
+  bookId: string;
+  start: Date;
+  sec: number;
+  /** 이번 기록에서 읽은 쪽수 (전자책은 전체 쪽수를 알 때만 환산) */
+  pages: number;
+}
+
+/** 모든 기록을 '읽은 시간 · 읽은 쪽수' 단위로 펼친다 */
+export function sessionStats(books: Book[]): SessionStat[] {
+  const out: SessionStat[] = [];
+  for (const b of books) {
+    const isEbook = b.bookType === "전자책";
+    const factor = isEbook ? (b.pageCount ? b.pageCount / 100 : 0) : 1;
+    let prev = 0;
+    for (const s of [...(b.sessions ?? [])].sort((x, y) => x.start.localeCompare(y.start))) {
+      let pages = 0;
+      if (s.page != null) {
+        pages = Math.max(0, Math.round((s.page - prev) * factor));
+        prev = Math.max(prev, s.page);
+      }
+      out.push({ bookId: b.id, start: new Date(s.start), sec: s.sec ?? 0, pages });
+    }
+  }
+  return out;
+}
+
+export function sumStats(list: SessionStat[]): { sec: number; pages: number } {
+  return list.reduce((a, s) => ({ sec: a.sec + s.sec, pages: a.pages + s.pages }), { sec: 0, pages: 0 });
+}

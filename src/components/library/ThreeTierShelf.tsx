@@ -35,7 +35,7 @@ const SPINE_HEIGHT_DEFAULT = 200;
 /** 가로모드(세로 공간 부족)에서는 책등을 낮춘다 */
 const SPINE_HEIGHT_SHORT = 140;
 /** 책등 조회 로직 버전. 올리면 저장된 책등 결과를 버리고 다시 조회한다. */
-const SPINE_V = 5;
+const SPINE_V = 6;
 
 /** 제목 길이에 따른 책등 두께 (색상 책등 폴백용) */
 function spineWidth(title: string): number {
@@ -49,7 +49,16 @@ function spineFontSize(title: string, h: number): number {
 }
 
 /** 실제 YES24 책등 이미지. 없으면 색상 책등으로 폴백 */
-function BookSpineFromBook({ book, h: spineH }: { book: Book; h: number }) {
+function BookSpineFromBook({
+  book,
+  h: spineH,
+  onPlaceholder,
+}: {
+  book: Book;
+  h: number;
+  /** YES24 '이미지 준비중' 그림이 왔을 때 (책등 없음) */
+  onPlaceholder: (book: Book) => void;
+}) {
   const h = stableHash(book.id);
   const style = SPINE_STYLES[h % SPINE_STYLES.length];
   const rotate = ((h % 5) - 2) * 0.35;
@@ -77,6 +86,14 @@ function BookSpineFromBook({ book, h: spineH }: { book: Book; h: number }) {
           className="block w-auto"
           style={{ height: spineH }}
           onError={() => setStage((v) => (v === 0 && src !== book.spineUrl ? 1 : 2))}
+          onLoad={(e) => {
+            // 진짜 책등은 세로로 길쭉하다. 넓은 그림이면 YES24 '이미지 준비중' → 색상 책등 + 다시 조회
+            const { naturalWidth: w, naturalHeight: hh } = e.currentTarget;
+            if (w && hh && w / hh >= 0.4) {
+              setStage(2);
+              onPlaceholder(book);
+            }
+          }}
           loading="lazy"
           referrerPolicy="no-referrer"
         />
@@ -209,7 +226,8 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
     const pending = allBooks.filter(
       (b) =>
         (b.isbn || b.title) &&
-        (b.spineV !== SPINE_V || !b.spineChecked) &&
+        // 책등을 이미 찾은 책은 다시 묻지 않는다 (버전이 올라도 그대로) — 못 찾은 책만 새 방식으로 재조회
+        (!b.spineChecked || (b.spineV !== SPINE_V && !b.spineUrl)) &&
         !(b.spineFailAt && Date.now() - b.spineFailAt < 24 * 60 * 60 * 1000) &&
         !inFlightRef.current.has(b.id)
     );
@@ -251,6 +269,12 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allBooks.map((b) => `${b.id}:${b.spineV ?? 0}:${b.spineChecked ? 1 : 0}:${b.spineFailAt ?? 0}`).join(",")]);
 
+  /** '이미지 준비중' 그림을 받은 책: 저장된 책등을 지우고 새 방식(다른 판 찾기)으로 다시 조회 */
+  function onPlaceholder(book: Book) {
+    if (inFlightRef.current.has(book.id)) return;
+    updateBook(book.id, { spineUrl: undefined, spineChecked: false, spineV: SPINE_V, spineFailAt: undefined });
+  }
+
   return (
     <section className="mt-6">
       <div className="mb-2 flex items-baseline gap-2 px-1">
@@ -261,7 +285,7 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
         <div className="flex flex-col gap-1">
           <Tier label="1단 · 읽은 책 (~6개월)" h={tierH}>
             {recentBooks.length > 0 ? (
-              recentBooks.map((b) => <BookSpineFromBook key={b.id} book={b} h={spineH} />)
+              recentBooks.map((b) => <BookSpineFromBook key={`${b.id}:${b.spineUrl ?? ""}`} book={b} h={spineH} onPlaceholder={onPlaceholder} />)
             ) : (
               <p className="w-full py-10 text-center text-[12px] italic text-stone-100/60">
                 최근 6개월 안에 완독한 책이 없어요
@@ -316,7 +340,7 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
 
           <Tier label="3단 · 이전에 읽은 책 (6개월+)" h={tierH}>
             {oldBooks.length > 0 ? (
-              oldBooks.map((b) => <BookSpineFromBook key={b.id} book={b} h={spineH} />)
+              oldBooks.map((b) => <BookSpineFromBook key={`${b.id}:${b.spineUrl ?? ""}`} book={b} h={spineH} onPlaceholder={onPlaceholder} />)
             ) : (
               <p className="w-full py-10 text-center text-[12px] italic text-stone-100/60">
                 6개월 이상 지난 완독 책이 없어요

@@ -21,8 +21,10 @@ export async function fetchSpineUrl(isbn?: string, title?: string): Promise<Spin
   const params = new URLSearchParams();
   if (cleanIsbn) params.set("isbn", cleanIsbn);
   if (title?.trim()) params.set("title", title.trim());
+  // 조회 방식이 바뀌면 올려서 CDN 에 남은 예전 결과를 피한다
+  params.set("v", "6");
   // 조회할 단서가 없으면 재시도해도 의미 없으므로 확정 처리
-  if ([...params.keys()].length === 0) return { spineUrl: null, definitive: true };
+  if (!params.has("isbn") && !params.has("title")) return { spineUrl: null, definitive: true };
 
   try {
     const res = await fetch(`/api/book-spine?${params.toString()}`);

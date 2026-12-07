@@ -97,6 +97,33 @@ async function productHasIsbn(goodsNo: string, isbn: string): Promise<boolean> {
   }
 }
 
+/** JPEG/PNG/GIF/WebP 머리에서 가로·세로 크기 읽기 (못 읽으면 null) */
+function imageSize(b: Uint8Array): { w: number; h: number } | null {
+  const u16 = (i: number) => (b[i] << 8) | b[i + 1];
+  const le16 = (i: number) => b[i] | (b[i + 1] << 8);
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: (b[16] << 24) | (b[17] << 16) | u16(18), h: (b[20] << 24) | (b[21] << 16) | u16(22) };
+  if (b[0] === 0x47 && b[1] === 0x49) return { w: le16(6), h: le16(8) };
+  if (b[0] === 0x52 && b[8] === 0x57) {
+    const tag = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (tag === "VP8X") return { w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+    if (tag === "VP8 ") return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
+    if (tag === "VP8L") {
+      const n = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+      return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 };
+    }
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: u16(i + 5), w: u16(i + 7) };
+      i += 2 + u16(i + 2);
+    }
+  }
+  return null;
+}
+
 /**
  * 책등 이미지가 실제로 존재하는지 확인.
  * netError=true 는 통신 실패(재시도 대상). 404/작은 플레이스홀더는 '정말 없음'.
@@ -115,8 +142,13 @@ async function spineExists(
     if (!r.ok) return { ok: false, bytes: 0, netError: r.status >= 500 };
     const ct = r.headers.get("content-type") ?? "";
     if (!ct.startsWith("image/")) return { ok: false, bytes: 0, netError: false };
-    const bytes = (await r.arrayBuffer()).byteLength;
-    return { ok: bytes >= 1200, bytes, netError: false };
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const bytes = buf.byteLength;
+    // YES24 는 책등이 없으면 '이미지 준비중' 그림(가로로 넓은 책 모양)을 정상 이미지처럼 준다.
+    // 진짜 책등은 세로로 길쭉하므로 가로/세로 비율로 걸러낸다.
+    const size = imageSize(buf);
+    const narrow = size ? size.w / Math.max(1, size.h) < 0.4 : true;
+    return { ok: bytes >= 1200 && narrow, bytes, netError: false };
   } catch {
     return { ok: false, bytes: 0, netError: true };
   } finally {
@@ -140,6 +172,8 @@ export default async function handler(req: any, res: any) {
   const dbg: Record<string, unknown> = {};
   let goodsNo = goodsNoParam;
   let matchedBy = goodsNoParam ? "param" : "";
+  // 첫 후보에 책등이 없을 때 다른 판(같은 제목 검색 결과)에서 찾아본다
+  const extra: { no: string; by: string }[] = [];
 
   /**
    * status 의미
@@ -213,9 +247,27 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    const spineUrl = `https://image.yes24.com/goods/${goodsNo}/SIDE/XL`;
+    let spineUrl = `https://image.yes24.com/goods/${goodsNo}/SIDE/XL`;
     const check = await spineExists(spineUrl);
     dbg.spine = { bytes: check.bytes, netError: check.netError };
+
+    // 책등이 없으면(직접 지정한 상품번호가 아닐 때) 같은 제목의 다른 판 2~3개에서 찾는다
+    if (!check.ok && !check.netError && !goodsNoParam && title) {
+      const r = await searchGoodsNos(title);
+      for (const no of r.nos.filter((n) => n !== goodsNo).slice(0, 3)) extra.push({ no, by: "other-edition" });
+      const checks = await Promise.all(
+        extra.map((c) => spineExists(`https://image.yes24.com/goods/${c.no}/SIDE/XL`))
+      );
+      dbg.otherEditions = extra.map((c, i) => ({ no: c.no, ok: checks[i].ok, bytes: checks[i].bytes }));
+      const i = checks.findIndex((c) => c.ok);
+      if (i >= 0) {
+        goodsNo = extra[i].no;
+        matchedBy = `${matchedBy}→other-edition`;
+        spineUrl = `https://image.yes24.com/goods/${goodsNo}/SIDE/XL`;
+        reply("found", { spineUrl, goodsNo, matchedBy });
+        return;
+      }
+    }
 
     if (check.ok) {
       reply("found", { spineUrl, goodsNo, matchedBy });

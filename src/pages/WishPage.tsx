@@ -4,6 +4,7 @@ import { useLibraryStore } from "../store/useLibraryStore";
 import { cleanTitle, enrichWishBook, fillFrom } from "../lib/wishEnrich";
 import {
   fetchLibStatus,
+  fetchEbookOnly,
   libraryLink,
   loadStatusCache,
   saveStatusCache,
@@ -31,6 +32,42 @@ export default function WishPage() {
   const [picking, setPicking] = useState<Book | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const runRef = useRef(0);
+  const statusesRef = useRef(statuses);
+  statusesRef.current = statuses;
+  // 조회할 책 선택 (체크한 것만 조회, 나머지는 마지막 결과 유지) — 다음에 열어도 기억
+  const [selected, setSelected] = useState<Set<string>>(loadSelected);
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveSelected(next);
+      return next;
+    });
+  }
+  // 조회 조건: 전체 상태 / 전자책 여부만 (빠름)
+  const [scope, setScope] = useState<"all" | "ebook">(() => {
+    try {
+      return localStorage.getItem("chaekgalpi-wish-scope") === "ebook" ? "ebook" : "all";
+    } catch {
+      return "all";
+    }
+  });
+  function changeScope(v: "all" | "ebook") {
+    setScope(v);
+    try {
+      localStorage.setItem("chaekgalpi-wish-scope", v);
+    } catch {
+      /* 무시 */
+    }
+  }
+  const picked = books.filter((b) => selected.has(b.id));
+  const allPicked = books.length > 0 && picked.length === books.length;
+  function toggleAll() {
+    const next = allPicked ? new Set<string>() : new Set(books.map((b) => b.id));
+    saveSelected(next);
+    setSelected(next);
+  }
 
   function flash(text: string) {
     setNotice(text);
@@ -46,9 +83,10 @@ export default function WishPage() {
     const worker = async () => {
       for (let b = queue.shift(); b; b = queue.shift()) {
         try {
-          const st = await fetchLibStatus(b);
+          const prevSt = statusesRef.current[b.id];
+          const st = scope === "ebook" ? await fetchEbookOnly(b, prevSt) : await fetchLibStatus(b);
           setStatuses((prev) => {
-            const next = { ...prev, [b!.id]: st };
+            const next = { ...prev, [b!.id]: scope === "ebook" ? { ...st, ...(prev[b!.id] ?? {}), ebook: st.ebook, ebookAt: st.ebookAt, at: prev[b!.id]?.at ?? st.at } : st };
             saveStatusCache(next);
             return next;
           });
@@ -63,7 +101,8 @@ export default function WishPage() {
         if (run !== runRef.current) return;
       }
     };
-    await Promise.all([worker(), worker()]);
+    // 전자책만 조회는 가벼워서 더 많이 동시에
+    await Promise.all(Array.from({ length: scope === "ebook" ? 4 : 2 }, worker));
   }
 
   // 예전에 "제목 | 저자 | 출판사"로 저장된 책은 제목만 남긴다
@@ -119,17 +158,43 @@ export default function WishPage() {
           {books.length}권 ·{" "}
           {checking.size > 0
             ? `${checking.size}권 확인 중…`
-            : lastAt
-              ? `${new Date(lastAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 확인`
-              : "조회를 눌러 확인하세요"}
+            : picked.length
+              ? `${picked.length}권 선택됨`
+              : lastAt
+                ? `마지막 조회 ${fmtAt(lastAt)}`
+                : "조회할 책을 체크하세요"}
         </span>
         <button
-          onClick={() => void check(books)}
-          disabled={checking.size > 0 || books.length === 0}
+          onClick={() => void check(picked)}
+          disabled={checking.size > 0 || picked.length === 0}
           className="h-8 rounded-full bg-white px-3 font-semibold text-stone-700 shadow-sm disabled:opacity-50"
         >
-          {checking.size > 0 ? "조회 중…" : "↻ 조회"}
+          {checking.size > 0 ? "조회 중…" : `↻ 선택 조회${picked.length ? ` (${picked.length})` : ""}`}
         </button>
+      </div>
+
+      <div className="mb-2 flex items-center gap-2 px-1 text-xs">
+        <span className="whitespace-nowrap font-semibold text-stone-500">조회 조건</span>
+        <div className="flex rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="조회 조건">
+          {(
+            [
+              ["all", "전체 상태"],
+              ["ebook", "전자책만"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="radio"
+              aria-checked={scope === v}
+              onClick={() => changeScope(v)}
+              disabled={checking.size > 0}
+              className={`h-7 whitespace-nowrap rounded-full px-3 font-semibold ${scope === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {scope === "ebook" && <span className="whitespace-nowrap text-[11px] text-stone-400">빠름</span>}
       </div>
 
       {notice && <p className="mb-2 px-1 text-xs text-emerald-700">{notice}</p>}
@@ -142,11 +207,20 @@ export default function WishPage() {
         </div>
       ) : (
         <div className="paper-card overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[352px] border-collapse whitespace-nowrap text-center">
+          <table className="w-full min-w-[364px] border-collapse whitespace-nowrap text-center">
             <caption className="sr-only">읽고 싶은 책의 국립세종도서관 소장 · 대여 상태</caption>
             <thead>
               <tr className="text-[11px] font-semibold text-stone-500">
-                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-3 pr-1 text-left align-bottom">
+                <th scope="col" rowSpan={2} className="w-8 border-b border-stone-200 py-2 pl-2.5 align-bottom">
+                  <input
+                    type="checkbox"
+                    checked={allPicked}
+                    onChange={toggleAll}
+                    aria-label="전체 선택"
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                </th>
+                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-1.5 pr-1 text-left align-bottom">
                   책
                 </th>
                 <th scope="colgroup" colSpan={5} className="border-b border-stone-100 px-1 pt-2 pb-1 text-stone-700">
@@ -171,14 +245,36 @@ export default function WishPage() {
                 const nl = st?.nl;
                 const c = counts(nl, busy);
                 return (
-                  <tr key={b.id} className="border-b border-stone-100 align-middle last:border-0">
-                    <th scope="row" className="min-w-[88px] max-w-[120px] whitespace-normal py-2.5 pl-3 pr-1 text-left font-normal">
+                  <tr
+                    key={b.id}
+                    className={`border-b border-stone-100 align-middle last:border-0 ${checking.has(b.id) ? "opacity-50" : ""}`}
+                  >
+                    <td className="py-2.5 pl-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(b.id)}
+                        onChange={() => toggle(b.id)}
+                        aria-label={`${cleanTitle(b.title)} 조회 선택`}
+                        className="h-4 w-4 accent-emerald-600"
+                      />
+                    </td>
+                    <th scope="row" className="min-w-[76px] max-w-[112px] whitespace-normal py-2.5 pl-1.5 pr-1 text-left font-normal">
                       <TLink to={`/book/${b.id}`} className="block">
                         {/* 책 제목만 */}
                         <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
                           {cleanTitle(b.title)}
                         </span>
                       </TLink>
+                      {checking.has(b.id) ? (
+                        <span className="block text-[10px] leading-tight text-stone-400">조회 중…</span>
+                      ) : st?.nl ? (
+                        <span className="block text-[10px] leading-tight text-stone-400">
+                          {fmtAt(st.at)} 조회
+                          {st.ebookAt && st.ebookAt > st.at ? " · 전자책 갱신" : ""}
+                        </span>
+                      ) : st?.ebookAt ? (
+                        <span className="block text-[10px] leading-tight text-stone-400">전자책만 {fmtAt(st.ebookAt)}</span>
+                      ) : null}
                       {nl?.state === "unknown" && nl.note && (
                         <span className="block text-[10px] leading-tight text-stone-400">{nl.note}</span>
                       )}
@@ -239,8 +335,8 @@ export default function WishPage() {
 
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
         <b>대여가능</b>은 지금 빌릴 수 있는 권수(서고 책은 온라인 신청 후), <b>예약중</b>은 예약자 몫으로 묶여 있는 권수예요(서가에 있어도 예약자가 먼저). <b>링크</b>의 ‘열기’를 누르면
-        <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 상태는 ‘조회’를
-        눌렀을 때만 새로 불러와요.
+        <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 왼쪽에 <b>체크한 책만</b>
+        ‘선택 조회’로 새로 불러오고, 나머지는 마지막 조회 결과가 그대로 남아요(제목 아래 조회 시각). 조회 조건을 <b>전자책만</b>으로 바꾸면 전자책 O/X만 빠르게 확인하고 다른 칸은 그대로 둬요.
       </p>
 
       {adding && (
@@ -293,6 +389,28 @@ export default function WishPage() {
 }
 
 /** 표의 숫자 칸 — 확인 중이면 …, 못 읽었으면 ?, 미소장이면 0 */
+const SELECT_KEY = "chaekgalpi-wish-selected";
+function loadSelected(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SELECT_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
+function saveSelected(s: Set<string>) {
+  try {
+    localStorage.setItem(SELECT_KEY, JSON.stringify([...s]));
+  } catch {
+    /* 저장 못 해도 이번 화면에서는 동작 */
+  }
+}
+/** 오늘이면 시각만, 아니면 날짜+시각 */
+function fmtAt(ms: number): string {
+  const d = new Date(ms);
+  const t = d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return d.toDateString() === new Date().toDateString() ? t : `${d.getMonth() + 1}.${d.getDate()} ${t}`;
+}
+
 function counts(s: LibStatus | undefined, busy: boolean) {
   const dash = busy ? "…" : !s ? "–" : "?";
   if (!s || busy || s.state === "unknown") {

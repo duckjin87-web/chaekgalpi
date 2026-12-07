@@ -19,12 +19,14 @@ export interface LibStatus {
 
 export interface BookLibStatus {
   at: number;
-  /** 1순위: 국립세종도서관 */
-  nl: LibStatus;
+  /** 1순위: 국립세종도서관 (전자책만 조회한 적만 있으면 없음) */
+  nl?: LibStatus;
   /** 2순위: 세종시립도서관 */
-  city: LibStatus;
+  city?: LibStatus;
   /** 전자책 — has: true/false, null 은 확인 불가 */
   ebook: { has: boolean | null; state?: LibState; where?: string; note?: string };
+  /** 전자책만 따로 조회한 시각 */
+  ebookAt?: number;
 }
 
 const KEY = "chaekgalpi-lib-status";
@@ -53,6 +55,15 @@ export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   return { at: Date.now(), nl: data.nl, city: data.city, ebook: data.ebook };
+}
+
+/** 전자책 여부만 빠르게 — 나머지 칸은 이전 결과 유지 */
+export async function fetchEbookOnly(book: Book, prev?: BookLibStatus): Promise<BookLibStatus> {
+  const q = new URLSearchParams({ mode: "status", only: "ebook", title: cleanTitle(book.title) });
+  const res = await fetch(`/api/library?${q}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return { ...(prev ?? {}), at: prev?.at ?? Date.now(), ebookAt: Date.now(), ebook: data.ebook } as BookLibStatus;
 }
 
 /** 도서관 검색 화면으로 가는 주소 — 검색어는 책 제목만 */

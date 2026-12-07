@@ -459,6 +459,21 @@ export default async function handler(req: any, res: any) {
     }
     let ebook: { has: boolean | null; where?: string; note?: string } = { has: null, note: "확인 불가" };
 
+    // 전자책 여부만 — 검색 결과 한 번만 보고 끝 (권별 상세 조회를 건너뛰어 빠름)
+    if (req.query?.only === "ebook") {
+      try {
+        const { html } = await searchLib("nl", title);
+        const eb = matchItems(parseNlItems(html), title, true)[0];
+        ebook = { has: !!eb, where: "국립세종" };
+      } catch {
+        /* 확인 불가 그대로 */
+      }
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", ebook.has === null ? "no-store" : "public, s-maxage=300");
+      res.status(200).json({ ebook });
+      return;
+    }
+
     // 국립세종 — 책 단위로 나눠, 같은 제목의 종이책 · 전자책이 있는지 본다
     const runNl = async (): Promise<LibStatus & { items?: NlItem[]; copyPages?: unknown }> => {
       try {

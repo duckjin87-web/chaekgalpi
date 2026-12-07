@@ -10,6 +10,8 @@ export interface LibStatus {
   /** 소장 권수 · 그중 대출가능 권수 */
   copies?: number;
   availableCopies?: number;
+  /** 대여가능 중 서고(온라인 신청 후 이용) 권수 */
+  stackCopies?: number;
   note?: string;
 }
 
@@ -43,6 +45,8 @@ export function saveStatusCache(c: Record<string, BookLibStatus>) {
 export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
   // 도서관 조회는 책 제목만으로
   const q = new URLSearchParams({ mode: "status", title: cleanTitle(book.title) });
+  // 저자는 검색어가 아니라, 같은 제목의 다른 책을 걸러내는 데만 쓴다
+  if (book.author) q.set("author", book.author);
   const res = await fetch(`/api/library?${q}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();

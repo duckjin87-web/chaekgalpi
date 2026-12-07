@@ -23,6 +23,8 @@ interface LibStatus {
   /** 소장 권수 · 그중 대출가능 권수 */
   copies?: number;
   availableCopies?: number;
+  /** 대여가능 중 서고(온라인 신청 후 이용) 권수 */
+  stackCopies?: number;
   note?: string;
 }
 
@@ -206,6 +208,7 @@ function classify(html: string, title: string): LibStatus & { snippet?: string }
 
 interface NlItem {
   name: string;
+  author?: string;
   kind: string;
   where?: string;
   supplier?: string;
@@ -250,7 +253,8 @@ function parseNlItems(html: string): NlItem[] {
       if (detailHref) links.unshift(detailHref.replace(/&amp;/g, "&"));
       const st = raw.match(/fn_searchStorageDetail\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/);
       const recKey = st?.[2] || raw.match(/rec_key=([A-Za-z0-9_]+)/)?.[1] || raw.match(/goDetail\(\s*'([^']+)'/)?.[1];
-      return { name, kind, where, supplier, links: [...new Set(links)], recKey, part: st?.[3] ?? "" };
+      const author = chunk.match(/저자\[([^\]]*)\]/)?.[1]?.trim();
+      return { name, author, kind, where, supplier, links: [...new Set(links)], recKey, part: st?.[3] ?? "" };
     })
     .filter((it) => it.name);
 }
@@ -263,7 +267,8 @@ function matchItems(items: NlItem[], title: string, ebook: boolean): NlItem[] {
     .filter((it) => (ebook ? /전자/.test(it.kind) : !/전자|오디오|웹|온라인/.test(it.kind)))
     .filter(
       (it) =>
-        compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,]/.test(it.name.slice(t.length)))
+        // ":" 부제, "(" 판차, "=" 원제(영문 등)가 붙은 같은 책
+        compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,=]/.test(it.name.slice(t.length)))
     );
 }
 
@@ -323,17 +328,28 @@ async function storageDetail(
   const brief: unknown[] = [];
   let shelf = "";
   let anyShelf = "";
+  let stack = 0;
   for (const row of rows) {
     const shelv = String(row?.shelv_STTUS_NM ?? "");
     const opert = String(row?.opert_STTUS_NM ?? "");
     const all = Object.values(row ?? {})
       .map((x) => String(x ?? ""))
       .join(" ");
-    const st = `${shelv} ${opert}`;
-    if (/대출/.test(shelv) || (/대출\s*중/.test(st) && !/배가/.test(shelv))) loaned += 1;
-    else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) {
+    // 반납 예정일 칸에 날짜가 있으면 대출 중인 권
+    const hasDue = Object.entries(row ?? {}).some(
+      ([k, v]) => /rtur|retu|rtn|plan|expire|due/i.test(k) && /20\d{2}/.test(String(v ?? ""))
+    );
+    const where = String(row?.shelf_CODE_NM ?? "");
+    if (/^대출/.test(shelv) || /대출\s*중/.test(all) || hasDue) loaned += 1;
+    else if (/서고|신청\s*후/.test(`${all} ${where}`)) {
+      // 서고 비치 — 온라인으로 신청하면 빌릴 수 있는 권
       available += 1;
-      if (!shelf && row?.shelf_CODE_NM) shelf = String(row.shelf_CODE_NM);
+      stack += 1;
+      if (!shelf && where) shelf = where;
+    } else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) {
+      available += 1;
+      // 서가에 바로 있는 권의 자료실을 우선
+      if (where && (!shelf || /서고/.test(shelf))) shelf = where;
     }
     if (!anyShelf && row?.shelf_CODE_NM) anyShelf = String(row.shelf_CODE_NM);
     // 예약 인원은 책(서지) 단위 값이 권마다 똑같이 반복돼 온다 → 더하지 않고 가장 큰 값
@@ -357,6 +373,7 @@ async function storageDetail(
     due: loaned && !available ? dues.sort()[0] : undefined,
     total: rows.length,
     shelf: shelf || anyShelf || undefined,
+    stack,
     url,
     snippet: JSON.stringify(brief).slice(0, 600),
   };
@@ -365,6 +382,8 @@ async function storageDetail(
 interface Copies {
   /** 전체 권수 */
   total?: number;
+  /** 그중 서고에 있어 온라인 신청 후 빌리는 권수 */
+  stack?: number;
   /** 지금 서가에 있는 권이 놓인 자료실 */
   shelf?: string;
   available: number;
@@ -418,6 +437,7 @@ export default async function handler(req: any, res: any) {
 
   if (mode === "status") {
     const title = String(req.query?.title ?? "").trim().slice(0, 100);
+    const author = String(req.query?.author ?? "").trim().slice(0, 60);
     if (!title) {
       res.status(400).json({ error: "title 이 필요합니다." });
       return;
@@ -429,7 +449,18 @@ export default async function handler(req: any, res: any) {
       try {
         const { html, cookie } = await searchLib("nl", title);
         const items = parseNlItems(html);
-        const prints = matchItems(items, title, false);
+        // 같은 제목의 다른 책이 섞이지 않게, 저자를 알면 그 저자의 책만 (못 찾으면 제목만으로)
+        const titleMatches = matchItems(items, title, false);
+        const firstAuthor = compact(
+          author
+            .split(/[,;·(/]/)[0]
+            .replace(/지은이|옮긴이|지음|저자|글|그림|저|역|엮음|:/g, " ")
+            .trim()
+        );
+        const byAuthor = firstAuthor
+          ? titleMatches.filter((it) => compact(it.author ?? "").includes(firstAuthor))
+          : [];
+        const prints = byAuthor.length ? byAuthor : titleMatches;
         const eb = matchItems(items, title, true)[0];
         ebook = eb
           ? { has: true, where: "국립세종" }
@@ -463,7 +494,8 @@ export default async function handler(req: any, res: any) {
         const due = counted.map((c) => c.due).filter(Boolean).sort()[0];
         // 서가배치: 지금 빌릴 수 있는 권이 있는 자료실, 없으면 소장 자료실
         const where = counted.find((c) => c.available && c.shelf)?.shelf ?? counted[0]?.shelf ?? prints[0].where;
-        const counts = { copies: total || undefined, availableCopies: available, holds, note: where };
+        const stack = counted.reduce((n, c) => n + (c.stack ?? 0), 0);
+        const counts = { copies: total || undefined, availableCopies: available, stackCopies: stack || undefined, holds, note: where };
         let base: LibStatus;
         if (available > 0) base = { state: "available", ...counts };
         else if (loaned > 0) base = { state: "loaned", ...counts, due };

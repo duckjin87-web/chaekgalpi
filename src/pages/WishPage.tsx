@@ -75,22 +75,14 @@ export default function WishPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // '읽고 싶은' 탭을 열 때마다 모든 책의 대여 상태를 새로 확인한다
-  // (앱을 열 때는 조회하지 않음. 지난 결과는 확인하는 동안 그대로 보여준다)
+  // 대여 상태는 '조회' 버튼을 눌렀을 때만 불러온다 (탭을 열 때는 지난 결과만 보여준다)
+  // 정보를 못 채운 책은 여기서 다시 채운다 (도서관 조회와는 별개)
   useEffect(() => {
     void (async () => {
       for (const b of books.filter((x) => x.enrichPending)) await enrichWishBook(b, updateBook);
     })();
-    void check(books);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // 이 화면에서 새로 담은 책은 바로 확인
-  useEffect(() => {
-    const fresh = books.filter((b) => !statuses[b.id] && !checking.has(b.id));
-    if (fresh.length) void check(fresh);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [books.map((b) => `${b.id}:${b.title}`).join("|")]);
 
   function openLibrary(lib: "nl" | "city", title: string) {
     // 도서관 화면에서 다시 입력해야 할 때를 위해 제목을 복사해 둔다
@@ -129,14 +121,14 @@ export default function WishPage() {
             ? `${checking.size}권 확인 중…`
             : lastAt
               ? `${new Date(lastAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 확인`
-              : "아직 확인 전"}
+              : "조회를 눌러 확인하세요"}
         </span>
         <button
           onClick={() => void check(books)}
           disabled={checking.size > 0 || books.length === 0}
           className="h-8 rounded-full bg-white px-3 font-semibold text-stone-700 shadow-sm disabled:opacity-50"
         >
-          ↻ 다시 확인
+          {checking.size > 0 ? "조회 중…" : "↻ 조회"}
         </button>
       </div>
 
@@ -150,7 +142,7 @@ export default function WishPage() {
         </div>
       ) : (
         <div className="paper-card overflow-x-auto rounded-2xl">
-          <table className="w-full border-collapse text-center">
+          <table className="w-full min-w-[352px] border-collapse whitespace-nowrap text-center">
             <caption className="sr-only">읽고 싶은 책의 국립세종도서관 소장 · 대여 상태</caption>
             <thead>
               <tr className="text-[11px] font-semibold text-stone-500">
@@ -160,13 +152,16 @@ export default function WishPage() {
                 <th scope="colgroup" colSpan={5} className="border-b border-stone-100 px-1 pt-2 pb-1 text-stone-700">
                   국립세종
                 </th>
+                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-1 pr-3 align-bottom">
+                  링크
+                </th>
               </tr>
-              <tr className="border-b border-stone-200 text-[10px] font-semibold text-stone-500">
-                <th scope="col" className="px-1 pb-2">보유</th>
-                <th scope="col" className="px-1 pb-2">대여가능</th>
-                <th scope="col" className="px-1 pb-2">예약중</th>
-                <th scope="col" className="px-1 pb-2">서가배치</th>
-                <th scope="col" className="pb-2 pl-1 pr-3">전자책</th>
+              <tr className="border-b border-stone-200 text-[10px] font-semibold tracking-tight text-stone-500">
+                <th scope="col" className="px-0.5 pb-2">보유</th>
+                <th scope="col" className="px-0.5 pb-2">대여가능</th>
+                <th scope="col" className="px-0.5 pb-2">예약중</th>
+                <th scope="col" className="px-0.5 pb-2">서가배치</th>
+                <th scope="col" className="px-0.5 pb-2">전자책</th>
               </tr>
             </thead>
             <tbody>
@@ -177,19 +172,13 @@ export default function WishPage() {
                 const c = counts(nl, busy);
                 return (
                   <tr key={b.id} className="border-b border-stone-100 align-middle last:border-0">
-                    <th scope="row" className="py-2.5 pl-3 pr-1 text-left font-normal">
+                    <th scope="row" className="min-w-[88px] max-w-[120px] whitespace-normal py-2.5 pl-3 pr-1 text-left font-normal">
                       <TLink to={`/book/${b.id}`} className="block">
                         {/* 책 제목만 */}
                         <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
                           {cleanTitle(b.title)}
                         </span>
                       </TLink>
-                      <button
-                        onClick={() => openLibrary("nl", cleanTitle(b.title))}
-                        className="mt-0.5 text-[10px] font-semibold text-stone-500 underline-offset-2 active:underline"
-                      >
-                        국립세종에서 열기 ›
-                      </button>
                       {nl?.state === "unknown" && nl.note && (
                         <span className="block text-[10px] leading-tight text-stone-400">{nl.note}</span>
                       )}
@@ -202,8 +191,8 @@ export default function WishPage() {
                         </button>
                       ) : null}
                     </th>
-                    <td className="px-1 py-2.5 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
-                    <td className="px-1 py-2.5">
+                    <td className="px-0.5 py-2.5 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
+                    <td className="px-0.5 py-2.5">
                       <span
                         className={`inline-flex min-w-[28px] justify-center rounded-md px-1.5 py-0.5 text-[13px] font-bold tabular-nums ${
                           c.availableNum > 0 ? "bg-[#e7f6ec] text-[#17703a]" : "text-stone-400"
@@ -219,8 +208,8 @@ export default function WishPage() {
                     >
                       {c.holds}
                     </td>
-                    <td className="px-1 py-2.5 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
-                    <td className="py-2.5 pl-1 pr-3 text-[13px] font-bold">
+                    <td className="px-0.5 py-2.5 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
+                    <td className="px-0.5 py-2.5 text-[13px] font-bold">
                       {busy || !st ? (
                         <span className="text-stone-300">…</span>
                       ) : st.ebook.has === null ? (
@@ -231,6 +220,15 @@ export default function WishPage() {
                         <span className="text-stone-400">X</span>
                       )}
                     </td>
+                    <td className="py-2.5 pl-1 pr-3">
+                      <button
+                        onClick={() => openLibrary("nl", cleanTitle(b.title))}
+                        aria-label={`${cleanTitle(b.title)} 국립세종도서관에서 열기`}
+                        className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-stone-300 px-2 text-[11px] font-semibold text-stone-700 active:bg-stone-100"
+                      >
+                        열기
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -240,9 +238,9 @@ export default function WishPage() {
       )}
 
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
-        <b>대여가능</b>은 지금 서가에 있는 권수, <b>예약중</b>은 예약한 사람 수예요. ‘국립세종에서 열기’를 누르면
-        <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 이 탭을 열
-        때마다 새로 확인해요.
+        <b>대여가능</b>은 지금 빌릴 수 있는 권수(서고 책은 온라인 신청 후), <b>예약중</b>은 예약한 사람 수예요. <b>링크</b>의 ‘열기’를 누르면
+        <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 상태는 ‘조회’를
+        눌렀을 때만 새로 불러와요.
       </p>
 
       {adding && (
@@ -296,7 +294,7 @@ export default function WishPage() {
 
 /** 표의 숫자 칸 — 확인 중이면 …, 못 읽었으면 ?, 미소장이면 0 */
 function counts(s: LibStatus | undefined, busy: boolean) {
-  const dash = busy || !s ? "…" : "?";
+  const dash = busy ? "…" : !s ? "–" : "?";
   if (!s || busy || s.state === "unknown") {
     return { total: dash, available: dash, availableNum: 0, holds: dash, holdsNum: 0, shelf: dash };
   }
@@ -307,6 +305,8 @@ function counts(s: LibStatus | undefined, busy: boolean) {
     return { total: "소장", available: "?", availableNum: 0, holds: "?", holdsNum: 0, shelf };
   }
   const availableNum = s.availableCopies ?? (s.state === "available" ? 1 : 0);
+  // 빌릴 수 있는 권이 모두 서고에 있으면 온라인 신청이 필요하다고 알려준다
+  const stackOnly = availableNum > 0 && (s.stackCopies ?? 0) >= availableNum;
   const holdsNum = s.holds ?? 0;
   return {
     total: String(s.copies ?? "?"),
@@ -314,7 +314,8 @@ function counts(s: LibStatus | undefined, busy: boolean) {
     availableNum,
     holds: String(holdsNum),
     holdsNum,
-    shelf,
+    // 서고에만 있으면 '서고 · 신청' (온라인 신청 후 이용)
+    shelf: stackOnly ? "서고 · 신청" : shelf,
   };
 }
 

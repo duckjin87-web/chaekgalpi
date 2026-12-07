@@ -42,6 +42,7 @@ export default function BookDetailPage() {
   const [descExpanded, setDescExpanded] = useState(false);
   const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
+  const [statusMenu, setStatusMenu] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const celebrationFiredRef = useRef(false);
@@ -112,18 +113,22 @@ export default function BookDetailPage() {
     setCelebrating(true);
   }
 
-  function handleStatusClick() {
+  /** 상태 바꾸기 — 읽고 싶음 · 읽는 중 · 완독 중에서 고른다 */
+  function changeStatus(next: BookStatus) {
     if (!book) return;
-    if (book.status === "완독") {
-      if (confirm("완독 상태를 '읽는 중'으로 되돌릴까요?")) {
-        celebrationFiredRef.current = false;
-        updateBook(book.id, { status: "읽는중" });
-      }
+    setStatusMenu(false);
+    if (next === book.status) return;
+    if (next === "완독") {
+      completeReading();
       return;
     }
-    // 읽고싶음/읽는중 클릭 → 완독으로 표시
-    const label = book.status === "읽는중" ? "이 책을 완독으로 표시할까요?" : "이 책을 완독으로 바로 표시할까요?";
-    if (confirm(label)) completeReading();
+    celebrationFiredRef.current = false;
+    updateBook(book.id, {
+      status: next,
+      // 빌려서 읽기 시작하면 시작일을 오늘로
+      ...(next === "읽는중" && !book.startDate ? { startDate: new Date().toISOString() } : {}),
+      ...(book.status === "완독" ? { finishDate: undefined } : {}),
+    });
   }
 
   if (!book || !bookId) {
@@ -328,13 +333,42 @@ export default function BookDetailPage() {
                   {book.publisher && (
                     <p className="text-xs tracking-wide text-stone-400">{book.publisher}</p>
                   )}
-                  <button
-                    onClick={handleStatusClick}
-                    className={`mt-2 inline-block rounded-sm px-2 py-0.5 text-[11px] font-medium tracking-[0.15em] transition-transform hover:scale-105 ${statusStyle[book.status]}`}
-                    title={book.status === "완독" ? "탭해서 되돌리기" : "탭해서 완독으로 표시"}
-                  >
-                    {book.status}
-                  </button>
+                  <div className="relative mt-2 inline-block">
+                    <button
+                      onClick={() => setStatusMenu((v) => !v)}
+                      aria-expanded={statusMenu}
+                      aria-haspopup="menu"
+                      className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] font-medium tracking-[0.15em] transition-transform hover:scale-105 ${statusStyle[book.status]}`}
+                      title="눌러서 상태 바꾸기"
+                    >
+                      {book.status}
+                      <span aria-hidden="true" className="text-[9px] opacity-70">▾</span>
+                    </button>
+                    {statusMenu && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setStatusMenu(false)} />
+                        <div
+                          role="menu"
+                          className="absolute left-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-xl border border-stone-200 bg-white text-sm shadow-xl"
+                        >
+                          {(["읽고싶음", "읽는중", "완독"] as BookStatus[]).map((s) => (
+                            <button
+                              key={s}
+                              role="menuitemradio"
+                              aria-checked={book.status === s}
+                              onClick={() => changeStatus(s)}
+                              className={`flex h-11 w-full items-center justify-between px-3 text-left active:bg-stone-100 ${
+                                book.status === s ? "font-bold text-stone-900" : "text-stone-700"
+                              }`}
+                            >
+                              {s === "읽고싶음" ? "읽고 싶음" : s === "읽는중" ? "읽는 중" : "완독"}
+                              {book.status === s && <span aria-hidden="true">✓</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                     <button
                       onClick={() => setShowEditModal(true)}

@@ -206,12 +206,12 @@ export default function WishPage() {
           오른쪽 위 <b>+</b>를 눌러 제목만 적어 두세요.
         </div>
       ) : (
-        <div className="paper-card overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[364px] border-collapse whitespace-nowrap text-center">
+        <div className="wish-grid-wrap paper-card overflow-auto rounded-2xl">
+          <table className="wish-grid w-full min-w-[372px] whitespace-nowrap text-center">
             <caption className="sr-only">읽고 싶은 책의 국립세종도서관 소장 · 대여 상태</caption>
             <thead>
               <tr className="text-[11px] font-semibold text-stone-500">
-                <th scope="col" rowSpan={2} className="w-8 border-b border-stone-200 py-2 pl-2.5 align-bottom">
+                <th scope="col" rowSpan={2} className="freeze-1 align-middle">
                   <input
                     type="checkbox"
                     checked={allPicked}
@@ -220,22 +220,22 @@ export default function WishPage() {
                     className="h-4 w-4 accent-emerald-600"
                   />
                 </th>
-                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-1.5 pr-1 text-left align-bottom">
-                  책
+                <th scope="col" rowSpan={2} className="freeze-2 px-1.5 text-left align-middle">
+                  책 제목
                 </th>
-                <th scope="colgroup" colSpan={5} className="border-b border-stone-100 px-1 pt-2 pb-1 text-stone-700">
+                <th scope="colgroup" colSpan={5} className="head-1 px-1 text-stone-700">
                   국립세종
                 </th>
-                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-1 pr-3 align-bottom">
+                <th scope="col" rowSpan={2} className="px-1.5 align-middle">
                   링크
                 </th>
               </tr>
-              <tr className="border-b border-stone-200 text-[10px] font-semibold tracking-tight text-stone-500">
-                <th scope="col" className="px-0.5 pb-2">보유</th>
-                <th scope="col" className="px-0.5 pb-2">대여가능</th>
-                <th scope="col" className="px-0.5 pb-2">예약중</th>
-                <th scope="col" className="px-0.5 pb-2">서가배치</th>
-                <th scope="col" className="px-0.5 pb-2">전자책</th>
+              <tr className="text-[10px] font-semibold tracking-tight text-stone-500">
+                <th scope="col" className="head-2 px-1">보유</th>
+                <th scope="col" className="head-2 px-1">대여가능</th>
+                <th scope="col" className="head-2 px-1">예약중</th>
+                <th scope="col" className="head-2 px-1">서가배치</th>
+                <th scope="col" className="head-2 px-1">전자책</th>
               </tr>
             </thead>
             <tbody>
@@ -247,9 +247,9 @@ export default function WishPage() {
                 return (
                   <tr
                     key={b.id}
-                    className={`border-b border-stone-100 align-middle last:border-0 ${checking.has(b.id) ? "opacity-50" : ""}`}
+                    className={`align-middle ${checking.has(b.id) ? "opacity-50" : ""}`}
                   >
-                    <td className="py-2.5 pl-2.5">
+                    <td className="freeze-1">
                       <input
                         type="checkbox"
                         checked={selected.has(b.id)}
@@ -258,25 +258,25 @@ export default function WishPage() {
                         className="h-4 w-4 accent-emerald-600"
                       />
                     </td>
-                    <th scope="row" className="min-w-[76px] max-w-[112px] whitespace-normal py-2.5 pl-1.5 pr-1 text-left font-normal">
-                      <TLink to={`/book/${b.id}`} className="block">
-                        {/* 책 제목만 */}
-                        <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
+                    <th scope="row" className="freeze-2 px-1.5 py-2 text-left font-normal">
+                      <TLink to={`/book/${b.id}`} className="block" title={cleanTitle(b.title)}>
+                        {/* 책 제목만 — 칸을 넘으면 … */}
+                        <span className="block truncate text-[13px] font-semibold leading-snug text-stone-900">
                           {cleanTitle(b.title)}
                         </span>
                       </TLink>
                       {checking.has(b.id) ? (
-                        <span className="block text-[10px] leading-tight text-stone-400">조회 중…</span>
+                        <span className="block truncate text-[10px] leading-tight text-stone-400">조회 중…</span>
                       ) : st?.nl ? (
-                        <span className="block text-[10px] leading-tight text-stone-400">
+                        <span className="block truncate text-[10px] leading-tight text-stone-400">
                           {fmtAt(st.at)} 조회
                           {st.ebookAt && st.ebookAt > st.at ? " · 전자책 갱신" : ""}
                         </span>
                       ) : st?.ebookAt ? (
-                        <span className="block text-[10px] leading-tight text-stone-400">전자책만 {fmtAt(st.ebookAt)}</span>
+                        <span className="block truncate text-[10px] leading-tight text-stone-400">전자책만 {fmtAt(st.ebookAt)}</span>
                       ) : null}
                       {nl?.state === "unknown" && nl.note && (
-                        <span className="block text-[10px] leading-tight text-stone-400">{nl.note}</span>
+                        <span className="block truncate text-[10px] leading-tight text-stone-400">{nl.note}</span>
                       )}
                       {b.matchCandidates?.length ? (
                         <button
@@ -287,8 +287,8 @@ export default function WishPage() {
                         </button>
                       ) : null}
                     </th>
-                    <td className="px-0.5 py-2.5 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
-                    <td className="px-0.5 py-2.5">
+                    <td className="px-1 py-2 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
+                    <td className="px-1 py-2">
                       <span
                         className={`inline-flex min-w-[28px] justify-center rounded-md px-1.5 py-0.5 text-[13px] font-bold tabular-nums ${
                           c.availableNum > 0 ? "bg-[#e7f6ec] text-[#17703a]" : "text-stone-400"
@@ -298,14 +298,14 @@ export default function WishPage() {
                       </span>
                     </td>
                     <td
-                      className={`px-1 py-2.5 text-[13px] font-semibold tabular-nums ${
+                      className={`px-1 py-2 text-[13px] font-semibold tabular-nums ${
                         c.holdsNum > 0 ? "text-amber-700" : "text-stone-400"
                       }`}
                     >
                       {c.holds}
                     </td>
-                    <td className="px-0.5 py-2.5 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
-                    <td className="px-0.5 py-2.5 text-[13px] font-bold">
+                    <td className="px-1 py-2 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
+                    <td className="px-1 py-2 text-[13px] font-bold">
                       {busy || !st ? (
                         <span className="text-stone-300">…</span>
                       ) : st.ebook.has === null ? (
@@ -316,7 +316,7 @@ export default function WishPage() {
                         <span className="text-stone-400">X</span>
                       )}
                     </td>
-                    <td className="py-2.5 pl-1 pr-3">
+                    <td className="px-1.5 py-2">
                       <button
                         onClick={() => openLibrary("nl", cleanTitle(b.title))}
                         aria-label={`${cleanTitle(b.title)} 국립세종도서관에서 열기`}

@@ -18,6 +18,8 @@ export interface Book {
   spineChecked?: boolean;
   /** 책등 조회 로직 버전 — 올라가면 기존 결과를 무효화하고 재조회 */
   spineV?: number;
+  /** 책등 조회가 통신 실패한 시각(ms) — 하루 동안은 다시 묻지 않음 */
+  spineFailAt?: number;
   /** 빠진 출판사 등 책 정보를 자동으로 채우려고 이미 조회했는지 */
   metaChecked?: boolean;
   /** 제목만 저장한 뒤 책 정보 자동 채우기를 아직 못 한 상태 (통신 실패 → 다음에 다시) */

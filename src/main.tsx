@@ -21,5 +21,7 @@ createRoot(document.getElementById("root")!).render(
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // 저장해 둔 책등 이미지 · 데이터를 브라우저가 임의로 지우지 않도록 요청 (지원하는 곳만)
+    void navigator.storage?.persist?.().catch(() => {});
   });
 }

@@ -3,7 +3,7 @@ import TLink from "../common/TLink";
 import type { Book } from "../../types";
 import { fetchBestsellers, isFresh, loadCachedBestsellers, type Bestseller } from "../../lib/bestsellers";
 import { useViewport } from "../../lib/useViewport";
-import { fetchSpineUrl } from "../../lib/bookSpine";
+import { fetchSpineUrl, spineDisplayUrl } from "../../lib/bookSpine";
 import { useLibraryStore } from "../../store/useLibraryStore";
 
 interface ThreeTierShelfProps {
@@ -53,8 +53,10 @@ function BookSpineFromBook({ book, h: spineH }: { book: Book; h: number }) {
   const h = stableHash(book.id);
   const style = SPINE_STYLES[h % SPINE_STYLES.length];
   const rotate = ((h % 5) - 2) * 0.35;
-  const [imgFailed, setImgFailed] = useState(false);
-  const useRealSpine = !!book.spineUrl && !imgFailed;
+  // 0 = 앱에 저장되는 주소(/api/spine-image), 1 = YES24 원본, 2 = 실패 → 색상 책등
+  const [stage, setStage] = useState(0);
+  const useRealSpine = !!book.spineUrl && stage < 2;
+  const src = book.spineUrl ? (stage === 0 ? spineDisplayUrl(book.spineUrl) : book.spineUrl) : "";
 
   const shared = {
     transform: `rotate(${rotate}deg)`,
@@ -70,11 +72,11 @@ function BookSpineFromBook({ book, h: spineH }: { book: Book; h: number }) {
         title={`${book.title}${book.author ? ` — ${book.author}` : ""}`}
       >
         <img
-          src={book.spineUrl}
+          src={src}
           alt={book.title}
           className="block w-auto"
           style={{ height: spineH }}
-          onError={() => setImgFailed(true)}
+          onError={() => setStage((v) => (v === 0 && src !== book.spineUrl ? 1 : 2))}
           loading="lazy"
           referrerPolicy="no-referrer"
         />
@@ -208,6 +210,7 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
       (b) =>
         (b.isbn || b.title) &&
         (b.spineV !== SPINE_V || !b.spineChecked) &&
+        !(b.spineFailAt && Date.now() - b.spineFailAt < 24 * 60 * 60 * 1000) &&
         !inFlightRef.current.has(b.id)
     );
     if (pending.length === 0) return;
@@ -225,13 +228,17 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
 
         // 통신 실패(definitive=false)면 아무것도 기록하지 않는다.
         // → '조회 완료'로 굳지 않고, 다음에 앱을 열 때 다시 시도한다.
-        if (!definitive && !spineUrl) continue;
+        if (!definitive && !spineUrl) {
+          updateBook(book.id, { spineFailAt: Date.now() });
+          continue;
+        }
 
         updateBook(book.id, {
           // 수동으로 지정해 둔 책등이 있으면 덮어쓰지 않는다
           spineUrl: book.spineUrl ?? spineUrl ?? undefined,
           spineChecked: true,
           spineV: SPINE_V,
+          spineFailAt: undefined,
         });
       }
     }
@@ -242,7 +249,7 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allBooks.map((b) => `${b.id}:${b.spineV ?? 0}:${b.spineChecked ? 1 : 0}`).join(",")]);
+  }, [allBooks.map((b) => `${b.id}:${b.spineV ?? 0}:${b.spineChecked ? 1 : 0}:${b.spineFailAt ?? 0}`).join(",")]);
 
   return (
     <section className="mt-6">

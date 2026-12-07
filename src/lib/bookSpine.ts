@@ -41,6 +41,15 @@ export async function fetchSpineUrl(isbn?: string, title?: string): Promise<Spin
   }
 }
 
+/**
+ * 화면에 쓸 책등 주소 — YES24 책등이면 우리 주소(/api/spine-image)로 바꿔
+ * 한 번 받은 이미지를 앱 안에 저장해 두고 다시 쓴다. (저장된 spineUrl 자체는 그대로)
+ */
+export function spineDisplayUrl(spineUrl: string): string {
+  const m = spineUrl.match(/^https?:\/\/image\.yes24\.com\/goods\/(\d{4,12})\/SIDE\/(XL|L)\b/i);
+  return m ? `/api/spine-image?no=${m[1]}${m[2].toUpperCase() === "L" ? "&size=L" : ""}` : spineUrl;
+}
+
 /** goodsNo → 책등 이미지 URL */
 export function spineUrlFromGoodsNo(goodsNo: string): string {
   return `https://image.yes24.com/goods/${goodsNo}/SIDE/XL`;

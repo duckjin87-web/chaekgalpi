@@ -25,6 +25,8 @@ interface LibStatus {
   availableCopies?: number;
   /** 대여가능 중 서고(온라인 신청 후 이용) 권수 */
   stackCopies?: number;
+  /** 예약자 몫으로 묶여 있는 권수 */
+  reservedCopies?: number;
   note?: string;
 }
 
@@ -329,6 +331,7 @@ async function storageDetail(
   let shelf = "";
   let anyShelf = "";
   let stack = 0;
+  let reservedFlag = 0;
   for (const row of rows) {
     const shelv = String(row?.shelv_STTUS_NM ?? "");
     const opert = String(row?.opert_STTUS_NM ?? "");
@@ -341,6 +344,10 @@ async function storageDetail(
     );
     const where = String(row?.shelf_CODE_NM ?? "");
     if (/^대출/.test(shelv) || /대출\s*중/.test(all) || hasDue) loaned += 1;
+    else if (/예약/.test(`${shelv} ${opert}`)) {
+      // 예약자 몫으로 빼 둔 권
+      reservedFlag += 1;
+    }
     else if (/서고|신청\s*후/.test(`${all} ${where}`)) {
       // 서고 비치 — 온라인으로 신청하면 빌릴 수 있는 권
       available += 1;
@@ -366,14 +373,20 @@ async function storageDetail(
     );
     brief.push({ shelv, opert, resv: row?.cnt_LON_RESVE, where: row?.shelf_CODE_NM, dates });
   }
+  // 서가에 있는 권이라도 예약자가 기다리고 있으면 예약자 몫으로 빼 둔다 (도서관 화면의 '예약중').
+  // 예약 인원(cnt_LON_RESVE)만큼 서가의 권을 예약 몫으로 돌리고, 남는 권만 대여가능.
+  const waiting = Math.max(0, holds - reservedFlag);
+  const heldFromShelf = Math.min(available, waiting);
+  const freeNow = available - heldFromShelf;
   return {
-    available,
+    available: freeNow,
     loaned,
+    reserved: reservedFlag + heldFromShelf,
     holds: holds || undefined,
-    due: loaned && !available ? dues.sort()[0] : undefined,
+    due: loaned && !freeNow ? dues.sort()[0] : undefined,
     total: rows.length,
     shelf: shelf || anyShelf || undefined,
-    stack,
+    stack: Math.min(stack, freeNow),
     url,
     snippet: JSON.stringify(brief).slice(0, 600),
   };
@@ -388,6 +401,8 @@ interface Copies {
   shelf?: string;
   available: number;
   loaned: number;
+  /** 예약자 몫으로 묶여 있는 권 (도서관 화면의 '예약중') */
+  reserved?: number;
   holds?: number;
   due?: string;
   url: string;
@@ -495,10 +510,18 @@ export default async function handler(req: any, res: any) {
         // 서가배치: 지금 빌릴 수 있는 권이 있는 자료실, 없으면 소장 자료실
         const where = counted.find((c) => c.available && c.shelf)?.shelf ?? counted[0]?.shelf ?? prints[0].where;
         const stack = counted.reduce((n, c) => n + (c.stack ?? 0), 0);
-        const counts = { copies: total || undefined, availableCopies: available, stackCopies: stack || undefined, holds, note: where };
+        const reserved = counted.reduce((n, c) => n + (c.reserved ?? 0), 0);
+        const counts = {
+          copies: total || undefined,
+          availableCopies: available,
+          stackCopies: stack || undefined,
+          reservedCopies: reserved,
+          holds,
+          note: where,
+        };
         let base: LibStatus;
         if (available > 0) base = { state: "available", ...counts };
-        else if (loaned > 0) base = { state: "loaned", ...counts, due };
+        else if (loaned > 0 || reserved > 0) base = { state: "loaned", ...counts, due };
         else if (total > 0) base = { state: "noloan", ...counts }; // 정리중 · 수리 등으로 지금은 못 빌림
         else base = { state: "owned", note: where }; // 소장은 확인, 대출 상태는 못 읽음
         if (!debug) return base;

@@ -238,7 +238,7 @@ export default function WishPage() {
       )}
 
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
-        <b>대여가능</b>은 지금 빌릴 수 있는 권수(서고 책은 온라인 신청 후), <b>예약중</b>은 예약한 사람 수예요. <b>링크</b>의 ‘열기’를 누르면
+        <b>대여가능</b>은 지금 빌릴 수 있는 권수(서고 책은 온라인 신청 후), <b>예약중</b>은 예약자 몫으로 묶여 있는 권수예요(서가에 있어도 예약자가 먼저). <b>링크</b>의 ‘열기’를 누르면
         <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 상태는 ‘조회’를
         눌렀을 때만 새로 불러와요.
       </p>
@@ -307,7 +307,8 @@ function counts(s: LibStatus | undefined, busy: boolean) {
   const availableNum = s.availableCopies ?? (s.state === "available" ? 1 : 0);
   // 빌릴 수 있는 권이 모두 서고에 있으면 온라인 신청이 필요하다고 알려준다
   const stackOnly = availableNum > 0 && (s.stackCopies ?? 0) >= availableNum;
-  const holdsNum = s.holds ?? 0;
+  // 예약중 = 도서관 화면처럼 예약 때문에 묶여 있는 권수
+  const holdsNum = s.reservedCopies ?? 0;
   return {
     total: String(s.copies ?? "?"),
     available: String(availableNum),

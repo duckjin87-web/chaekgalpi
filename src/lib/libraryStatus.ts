@@ -12,6 +12,8 @@ export interface LibStatus {
   availableCopies?: number;
   /** 대여가능 중 서고(온라인 신청 후 이용) 권수 */
   stackCopies?: number;
+  /** 예약자 몫으로 묶여 있는 권수 (도서관 화면의 '예약중') */
+  reservedCopies?: number;
   note?: string;
 }
 

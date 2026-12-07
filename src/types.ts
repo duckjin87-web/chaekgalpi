@@ -42,6 +42,19 @@ export interface Book {
   readingPrompts?: ReadingPrompts;
   /** 생각거리 질문별 간략 답변(질문과 같은 순서) */
   promptAnswers?: string[];
+  /** 독서 기록(타이머·페이지) — 북모리에서 가져온 기록 등 */
+  sessions?: ReadingSession[];
+  /** 가져온 출처 (중복 가져오기 방지) */
+  importedFrom?: string;
+}
+
+export interface ReadingSession {
+  /** 읽기 시작 시각 (ISO) */
+  start: string;
+  /** 읽은 시간(초) */
+  sec?: number;
+  /** 기록 시점의 페이지(전자책은 %) */
+  page?: number;
 }
 
 export interface BookCandidate {

@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import ReadingCalendar from "./ReadingCalendar";
 import type { Book, MindMap } from "../../types";
 import TLink from "../common/TLink";
 import { percentToPage } from "../../lib/progress";
@@ -36,6 +37,7 @@ function progressOf(b: Book): { percent: number; left: string | null } {
 /** 저널형 요약: 지금 읽는 책 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 그래프 */
 export default function JournalSummary({ books, mindMaps, current }: JournalSummaryProps) {
   const now = new Date();
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const stats = useMemo(() => {
     const months = Array.from({ length: 6 }, (_, i) => {
@@ -121,11 +123,19 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
         </div>
       </div>
 
-      <div className="paper-card flex flex-col gap-3 rounded-2xl p-4">
-        <div className="flex items-baseline justify-between">
+      <button
+        type="button"
+        onClick={() => setCalendarOpen(true)}
+        aria-label="월별 완독 — 눌러서 독서 달력 보기"
+        className="paper-card flex flex-col gap-3 rounded-2xl p-4 text-left active:opacity-80"
+      >
+        <div className="flex w-full items-baseline justify-between">
           <span className="text-[15px] font-semibold text-stone-900">월별 완독</span>
-          <span className="text-[13px] text-stone-500">
+          <span className="flex items-center gap-1 text-[13px] text-stone-500">
             {now.getFullYear()}년 · {stats.thisYear}권
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#c7c7cc" strokeWidth="2.6" strokeLinecap="round">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
           </span>
         </div>
         <div className="grid h-[96px] grid-cols-6 items-end gap-2.5" role="img" aria-label={`최근 6개월 완독: ${stats.months.map((m) => `${m.m + 1}월 ${m.count}권`).join(", ")}`}>
@@ -143,7 +153,8 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
             );
           })}
         </div>
-      </div>
+      </button>
+      {calendarOpen && <ReadingCalendar books={books} onClose={() => setCalendarOpen(false)} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { countsOf, downloadJson, normalizeImport, readRaw, writeRaw } from "../lib/backup";
 import BackupPanel from "../components/BackupPanel";
+import BookmoryImport from "../components/BookmoryImport";
 
 export default function RecoverPage() {
   const [note, setNote] = useState<string | null>(null);
@@ -38,6 +39,8 @@ export default function RecoverPage() {
       </header>
 
       <BackupPanel />
+
+      <BookmoryImport />
 
       <section className="mt-8 border-t border-stone-200 pt-5">
         <h2 className="mb-1 font-serif text-base font-bold text-ink">백업 파일에서 복구</h2>

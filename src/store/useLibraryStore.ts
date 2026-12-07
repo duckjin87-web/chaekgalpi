@@ -30,8 +30,18 @@ interface LibraryState {
   getReview: (bookId: string) => Review | undefined;
   upsertReview: (bookId: string, patch: Partial<Omit<Review, "id" | "bookId">>) => void;
 
+  /** 다른 앱 기록을 한 번에 추가 (책 + 마인드맵 + 독후감/인용) */
+  importBooks: (items: ImportItem[]) => number;
+
   reshuffleBookmarkPalette: () => void;
   reshuffleMemoPalette: () => void;
+}
+
+export interface ImportItem {
+  book: Omit<Book, "id" | "createdAt">;
+  createdAt?: string;
+  review?: { content: string; rating: number };
+  quotes?: { text: string; page?: number; createdAt: string }[];
 }
 
 export const useLibraryStore = create<LibraryState>()(
@@ -129,6 +139,56 @@ export const useLibraryStore = create<LibraryState>()(
           };
           return { reviews: [...state.reviews, newReview] };
         }),
+
+      importBooks: (items: ImportItem[]) => {
+        const now = new Date().toISOString();
+        const color = get().bookmarkPalette[0];
+        const books: Book[] = [];
+        const mindMaps: MindMap[] = [];
+        const reviews: Review[] = [];
+        for (const it of items) {
+          const book: Book = { ...it.book, id: crypto.randomUUID(), createdAt: it.createdAt ?? now };
+          books.push(book);
+          mindMaps.push({
+            id: crypto.randomUUID(),
+            bookId: book.id,
+            title: `${book.title} 마인드맵`,
+            nodes: [
+              {
+                id: crypto.randomUUID(),
+                type: "bookmark",
+                position: { x: 0, y: 0 },
+                data: { text: book.title, color, memo: "", attachments: [], level: "title" },
+              },
+            ],
+            edges: [],
+            updatedAt: now,
+          });
+          if (it.review || it.quotes?.length) {
+            reviews.push({
+              id: crypto.randomUUID(),
+              bookId: book.id,
+              content: it.review?.content ?? "",
+              rating: it.review?.rating ?? 0,
+              quotes: (it.quotes ?? []).map((q) => ({
+                id: crypto.randomUUID(),
+                bookId: book.id,
+                text: q.text,
+                page: q.page != null ? String(q.page) : undefined,
+                color: "cream" as const,
+                createdAt: q.createdAt || now,
+              })),
+              updatedAt: now,
+            });
+          }
+        }
+        set((state: LibraryState) => ({
+          books: [...state.books, ...books],
+          mindMaps: [...state.mindMaps, ...mindMaps],
+          reviews: [...state.reviews, ...reviews],
+        }));
+        return books.length;
+      },
 
       reshuffleBookmarkPalette: () => set({ bookmarkPalette: shuffleBookmarkPalette() }),
       reshuffleMemoPalette: () => set({ memoPalette: shuffleMemoPalette() }),

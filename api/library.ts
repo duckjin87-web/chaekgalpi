@@ -330,14 +330,19 @@ async function storageDetail(
     const st = `${shelv} ${opert}`;
     if (/대출/.test(shelv) || (/대출\s*중/.test(st) && !/배가/.test(shelv))) loaned += 1;
     else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) available += 1;
-    holds += Number(row?.cnt_LON_RESVE ?? 0) || 0;
+    // 예약 인원은 책(서지) 단위 값이 권마다 똑같이 반복돼 온다 → 더하지 않고 가장 큰 값
+    holds = Math.max(holds, Number(row?.cnt_LON_RESVE ?? 0) || 0);
     // 반납 예정일: 이름에 return · rturn · plan · rtn 이 들어간 칸의 날짜
     for (const [k, v] of Object.entries(row ?? {})) {
       if (!/rtur|retu|rtn|plan|expire|due/i.test(k)) continue;
       const d = String(v ?? "").match(/(20\d{2})[.\-/]?(\d{2})[.\-/]?(\d{2})/);
       if (d) dues.push(`${d[1]}-${d[2]}-${d[3]}`);
     }
-    brief.push({ shelv, opert, resv: row?.cnt_LON_RESVE, where: row?.shelf_CODE_NM });
+    // 진단용: 날짜처럼 보이는 칸 (반납 예정일 칸 이름 확인)
+    const dates = Object.fromEntries(
+      Object.entries(row ?? {}).filter(([, v]) => /^(20\d{2})[.\-/]?\d{2}[.\-/]?\d{2}/.test(String(v ?? "")))
+    );
+    brief.push({ shelv, opert, resv: row?.cnt_LON_RESVE, where: row?.shelf_CODE_NM, dates });
   }
   return {
     available,

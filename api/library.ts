@@ -321,6 +321,8 @@ async function storageDetail(
   let holds = 0;
   const dues: string[] = [];
   const brief: unknown[] = [];
+  let shelf = "";
+  let anyShelf = "";
   for (const row of rows) {
     const shelv = String(row?.shelv_STTUS_NM ?? "");
     const opert = String(row?.opert_STTUS_NM ?? "");
@@ -329,7 +331,11 @@ async function storageDetail(
       .join(" ");
     const st = `${shelv} ${opert}`;
     if (/대출/.test(shelv) || (/대출\s*중/.test(st) && !/배가/.test(shelv))) loaned += 1;
-    else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) available += 1;
+    else if (/배가|비치|대출\s*가능|이용\s*가능/.test(shelv || all)) {
+      available += 1;
+      if (!shelf && row?.shelf_CODE_NM) shelf = String(row.shelf_CODE_NM);
+    }
+    if (!anyShelf && row?.shelf_CODE_NM) anyShelf = String(row.shelf_CODE_NM);
     // 예약 인원은 책(서지) 단위 값이 권마다 똑같이 반복돼 온다 → 더하지 않고 가장 큰 값
     holds = Math.max(holds, Number(row?.cnt_LON_RESVE ?? 0) || 0);
     // 반납 예정일: 이름에 return · rturn · plan · rtn 이 들어간 칸의 날짜
@@ -349,12 +355,18 @@ async function storageDetail(
     loaned,
     holds: holds || undefined,
     due: loaned && !available ? dues.sort()[0] : undefined,
+    total: rows.length,
+    shelf: shelf || anyShelf || undefined,
     url,
     snippet: JSON.stringify(brief).slice(0, 600),
   };
 }
 
 interface Copies {
+  /** 전체 권수 */
+  total?: number;
+  /** 지금 서가에 있는 권이 놓인 자료실 */
+  shelf?: string;
   available: number;
   loaned: number;
   holds?: number;
@@ -420,7 +432,7 @@ export default async function handler(req: any, res: any) {
         const prints = matchItems(items, title, false);
         const eb = matchItems(items, title, true)[0];
         ebook = eb
-          ? { has: true, where: "국립세종", note: `${eb.supplier ?? "전자책"} · 대출회원 전용` }
+          ? { has: true, where: "국립세종" }
           : { has: false, where: "국립세종" };
         if (!prints.length) {
           const base: LibStatus = { state: items.length || /검색/.test(html) ? "none" : "unknown" };
@@ -446,12 +458,16 @@ export default async function handler(req: any, res: any) {
           .filter((c): c is Copies => !!c);
         const available = counted.reduce((n, c) => n + c.available, 0);
         const loaned = counted.reduce((n, c) => n + c.loaned, 0);
-        const holds = counted.reduce((n, c) => n + (c.holds ?? 0), 0) || undefined;
+        const total = counted.reduce((n, c) => n + (c.total ?? c.available + c.loaned), 0);
+        const holds = counted.reduce((n, c) => n + (c.holds ?? 0), 0);
         const due = counted.map((c) => c.due).filter(Boolean).sort()[0];
-        const where = prints[0].where;
+        // 서가배치: 지금 빌릴 수 있는 권이 있는 자료실, 없으면 소장 자료실
+        const where = counted.find((c) => c.available && c.shelf)?.shelf ?? counted[0]?.shelf ?? prints[0].where;
+        const counts = { copies: total || undefined, availableCopies: available, holds, note: where };
         let base: LibStatus;
-        if (available > 0) base = { state: "available", copies: available + loaned, availableCopies: available, note: where };
-        else if (loaned > 0) base = { state: "loaned", copies: loaned, holds, due, note: where };
+        if (available > 0) base = { state: "available", ...counts };
+        else if (loaned > 0) base = { state: "loaned", ...counts, due };
+        else if (total > 0) base = { state: "noloan", ...counts }; // 정리중 · 수리 등으로 지금은 못 빌림
         else base = { state: "owned", note: where }; // 소장은 확인, 대출 상태는 못 읽음
         if (!debug) return base;
         // 진단: 첫 번째 같은 제목 책의 원래 화면 조각과, 그 안 버튼이 부르는 스크립트 함수 정의

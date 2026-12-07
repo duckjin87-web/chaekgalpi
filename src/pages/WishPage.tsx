@@ -7,21 +7,11 @@ import {
   libraryLink,
   loadStatusCache,
   saveStatusCache,
-  stateLabel,
   type BookLibStatus,
   type LibStatus,
 } from "../lib/libraryStatus";
 import TLink from "../components/common/TLink";
 import WishAddSheet from "../components/wish/WishAddSheet";
-
-const TONE: Record<string, string> = {
-  // 대여가능은 테마 색과 상관없이 늘 초록
-  ok: "bg-[#e7f6ec] text-[#17703a] ring-[#17703a]/30",
-  wait: "bg-amber-50 text-amber-900 ring-amber-600/30",
-  own: "bg-sky-50 text-sky-900 ring-sky-600/25",
-  none: "bg-stone-100 text-stone-500 ring-stone-300",
-  muted: "bg-white text-stone-400 ring-stone-200",
-};
 
 /** 읽고 싶은 책 — 국립세종도서관 대여 상태를 표로 (세종시립은 외부 조회를 막고 있어 보류) */
 export default function WishPage() {
@@ -160,48 +150,86 @@ export default function WishPage() {
         </div>
       ) : (
         <div className="paper-card overflow-x-auto rounded-2xl">
-          <table className="w-full border-collapse text-left">
-            <caption className="sr-only">읽고 싶은 책의 도서관 대여 상태</caption>
+          <table className="w-full border-collapse text-center">
+            <caption className="sr-only">읽고 싶은 책의 국립세종도서관 소장 · 대여 상태</caption>
             <thead>
-              <tr className="border-b border-stone-200 text-[11px] font-semibold text-stone-500">
-                <th scope="col" className="py-2 pl-3 pr-1">
+              <tr className="text-[11px] font-semibold text-stone-500">
+                <th scope="col" rowSpan={2} className="border-b border-stone-200 py-2 pl-3 pr-1 text-left align-bottom">
                   책
                 </th>
-                <th scope="col" className="px-1 py-2">
-                  국립세종 대여
+                <th scope="colgroup" colSpan={5} className="border-b border-stone-100 px-1 pt-2 pb-1 text-stone-700">
+                  국립세종
                 </th>
-                <th scope="col" className="py-2 pl-1 pr-3">
-                  전자책
-                </th>
+              </tr>
+              <tr className="border-b border-stone-200 text-[10px] font-semibold text-stone-500">
+                <th scope="col" className="px-1 pb-2">보유</th>
+                <th scope="col" className="px-1 pb-2">대여가능</th>
+                <th scope="col" className="px-1 pb-2">예약중</th>
+                <th scope="col" className="px-1 pb-2">서가배치</th>
+                <th scope="col" className="pb-2 pl-1 pr-3">전자책</th>
               </tr>
             </thead>
             <tbody>
               {books.map((b) => {
                 const st = statuses[b.id];
-                const busy = checking.has(b.id);
+                const busy = checking.has(b.id) && !st;
+                const nl = st?.nl;
+                const c = counts(nl, busy);
                 return (
-                  <tr key={b.id} className="border-b border-stone-100 align-top last:border-0">
-                    <th scope="row" className="py-2.5 pl-3 pr-1 font-normal">
+                  <tr key={b.id} className="border-b border-stone-100 align-middle last:border-0">
+                    <th scope="row" className="py-2.5 pl-3 pr-1 text-left font-normal">
                       <TLink to={`/book/${b.id}`} className="block">
                         {/* 책 제목만 */}
-                        <span className="line-clamp-2 text-[14px] font-semibold leading-snug text-stone-900">
+                        <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
                           {cleanTitle(b.title)}
                         </span>
                       </TLink>
+                      <button
+                        onClick={() => openLibrary("nl", cleanTitle(b.title))}
+                        className="mt-0.5 text-[10px] font-semibold text-stone-500 underline-offset-2 active:underline"
+                      >
+                        국립세종에서 열기 ›
+                      </button>
+                      {nl?.state === "unknown" && nl.note && (
+                        <span className="block text-[10px] leading-tight text-stone-400">{nl.note}</span>
+                      )}
                       {b.matchCandidates?.length ? (
                         <button
                           onClick={() => setPicking(b)}
-                          className="mt-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
+                          className="mt-1 block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
                         >
                           이 책이 맞나요?
                         </button>
                       ) : null}
                     </th>
+                    <td className="px-1 py-2.5 text-[13px] font-semibold tabular-nums text-stone-700">{c.total}</td>
                     <td className="px-1 py-2.5">
-                      <StatusCell s={st?.nl} busy={busy && !st} onOpen={() => openLibrary("nl", cleanTitle(b.title))} />
+                      <span
+                        className={`inline-flex min-w-[28px] justify-center rounded-md px-1.5 py-0.5 text-[13px] font-bold tabular-nums ${
+                          c.availableNum > 0 ? "bg-[#e7f6ec] text-[#17703a]" : "text-stone-400"
+                        }`}
+                      >
+                        {c.available}
+                      </span>
                     </td>
-                    <td className="py-2.5 pl-1 pr-3">
-                      <EbookCell e={st?.ebook} busy={busy && !st} />
+                    <td
+                      className={`px-1 py-2.5 text-[13px] font-semibold tabular-nums ${
+                        c.holdsNum > 0 ? "text-amber-700" : "text-stone-400"
+                      }`}
+                    >
+                      {c.holds}
+                    </td>
+                    <td className="px-1 py-2.5 text-[11px] leading-tight text-stone-600">{c.shelf}</td>
+                    <td className="py-2.5 pl-1 pr-3 text-[13px] font-bold">
+                      {busy || !st ? (
+                        <span className="text-stone-300">…</span>
+                      ) : st.ebook.has === null ? (
+                        <span className="text-stone-400">?</span>
+                      ) : st.ebook.has ? (
+                        <span className="text-[#17703a]">O</span>
+                      ) : (
+                        <span className="text-stone-400">X</span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -212,8 +240,9 @@ export default function WishPage() {
       )}
 
       <p className="mt-3 px-1 text-[11px] leading-relaxed text-stone-400">
-        상태 칸을 누르면 그 도서관에서 <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관
-        사이트에서 직접 해 주세요. 상태는 도서관 검색 화면을 읽어 판단하며, 이 탭을 열 때마다 새로 확인해요.
+        <b>대여가능</b>은 지금 서가에 있는 권수, <b>예약중</b>은 예약한 사람 수예요. ‘국립세종에서 열기’를 누르면
+        <b>책 제목으로 검색한 화면</b>이 열려요. 로그인 · 예약 · 대출은 도서관 사이트에서 직접 해 주세요. 이 탭을 열
+        때마다 새로 확인해요.
       </p>
 
       {adding && (
@@ -265,31 +294,35 @@ export default function WishPage() {
   );
 }
 
-function StatusCell({ s, busy, onOpen }: { s?: LibStatus; busy: boolean; onOpen: () => void }) {
-  const l = busy && !s ? { text: "확인 중…", tone: "muted" as const, sub: undefined } : stateLabel(s);
-  return (
-    <button
-      onClick={onOpen}
-      title={l.sub ?? "도서관에서 검색"}
-      className={`flex w-full min-w-[78px] flex-col items-start rounded-lg px-2 py-1.5 text-left ring-1 ${TONE[l.tone]}`}
-    >
-      <span className="text-[11px] font-bold leading-tight">{l.text}</span>
-      {l.sub && <span className="mt-0.5 line-clamp-2 text-[10px] leading-tight opacity-80">{l.sub}</span>}
-      <span className="mt-0.5 text-[10px] font-semibold opacity-70">열기 ›</span>
-    </button>
-  );
+/** 표의 숫자 칸 — 확인 중이면 …, 못 읽었으면 ?, 미소장이면 0 */
+function counts(s: LibStatus | undefined, busy: boolean) {
+  const dash = busy || !s ? "…" : "?";
+  if (!s || busy || s.state === "unknown") {
+    return { total: dash, available: dash, availableNum: 0, holds: dash, holdsNum: 0, shelf: dash };
+  }
+  if (s.state === "none") return { total: "0", available: "0", availableNum: 0, holds: "-", holdsNum: 0, shelf: "-" };
+  const shelf = s.note ? shortShelf(s.note) : "-";
+  if (s.state === "owned") {
+    // 소장은 확인했지만 권별 상태를 못 읽음
+    return { total: "소장", available: "?", availableNum: 0, holds: "?", holdsNum: 0, shelf };
+  }
+  const availableNum = s.availableCopies ?? (s.state === "available" ? 1 : 0);
+  const holdsNum = s.holds ?? 0;
+  return {
+    total: String(s.copies ?? "?"),
+    available: String(availableNum),
+    availableNum,
+    holds: String(holdsNum),
+    holdsNum,
+    shelf,
+  };
 }
 
-function EbookCell({ e, busy }: { e?: BookLibStatus["ebook"]; busy: boolean }) {
-  if (busy || !e) return <span className="text-[11px] text-stone-400">확인 중</span>;
-  if (e.has === null) return <span className="text-[11px] text-stone-400" title={e.note}>? 확인 불가</span>;
-  if (!e.has) return <span className="text-[13px] font-bold text-stone-400">X</span>;
-  return (
-    <span className="flex flex-col text-[11px] leading-tight">
-      <span className="text-[13px] font-bold text-[#17703a]">O</span>
-      <span className={e.state === "available" ? "text-[#17703a]" : e.state ? "text-amber-700" : "text-stone-500"}>
-        {e.state === "available" ? "대여가능" : e.state === "loaned" ? "대여중" : e.note ?? "대여 여부는 열어서"}
-      </span>
-    </span>
-  );
+/** "인문예술자료실(1층)" → "인문예술 1층" */
+function shortShelf(where: string): string {
+  return where
+    .replace(/자료실/g, "")
+    .replace(/\(([^)]*)\)/g, " $1")
+    .replace(/\s+/g, " ")
+    .trim();
 }

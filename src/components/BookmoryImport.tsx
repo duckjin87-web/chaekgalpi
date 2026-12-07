@@ -21,6 +21,9 @@ function isDup(it: BookmoryBook, books: Book[]): boolean {
 export default function BookmoryImport() {
   const books = useLibraryStore((s) => s.books);
   const importBooks = useLibraryStore((s) => s.importBooks);
+  const hasGoal = useLibraryStore((s) => s.dailyGoalMin != null);
+  const setDailyGoal = useLibraryStore((s) => s.setDailyGoal);
+  const [goalMin, setGoalMin] = useState<number | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<BookmoryBook[] | null>(null);
   const [pick, setPick] = useState<Record<BookStatus, boolean>>({ 완독: true, 읽는중: false, 읽고싶음: false });
@@ -49,9 +52,10 @@ export default function BookmoryImport() {
     setBusy(true);
     setNote(null);
     try {
-      const list = await parseBookmory(f);
+      const { books: list, goalMin: g } = await parseBookmory(f);
       if (!list.length) throw new Error("가져올 책이 없어요");
       setItems(list);
+      setGoalMin(g);
     } catch (e) {
       setItems(null);
       setNote({ ok: false, text: `읽기 실패: ${e instanceof Error ? e.message : String(e)}` });
@@ -66,7 +70,12 @@ export default function BookmoryImport() {
     const raw = readRaw();
     if (raw) downloadJson(raw, "chaekgalpi-before-bookmory.json");
     const n = importBooks(selected);
-    setNote({ ok: true, text: `${n}권을 가져왔어요. 서재와 월별 완독 달력에서 확인해 보세요.` });
+    const goalSet = !hasGoal && !!goalMin;
+    if (goalSet) setDailyGoal(goalMin!);
+    setNote({
+      ok: true,
+      text: `${n}권을 가져왔어요.${goalSet ? ` 하루 독서 목표도 북모리 설정대로 ${goalMin}분으로 맞췄어요.` : ""} 서재의 달력·독서 습관에서 확인해 보세요.`,
+    });
     setItems(null);
   }
 

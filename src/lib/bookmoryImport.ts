@@ -112,7 +112,7 @@ function convert(key: string, b: Raw, notes: Raw[]): BookmoryBook | null {
 }
 
 /** .bookmory 파일 → 책 목록 */
-export async function parseBookmory(file: File): Promise<BookmoryBook[]> {
+export async function parseBookmory(file: File): Promise<{ books: BookmoryBook[]; goalMin?: number }> {
   const { unzipSync } = await import("fflate");
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) => f.name.endsWith(".db"),
@@ -128,11 +128,12 @@ export async function parseBookmory(file: File): Promise<BookmoryBook[]> {
   const db = new SQL.Database(files[dbName]);
   try {
     const res = db.exec(
-      "select store, key, value from entry where store in ('books','notes') and (deleted is null or deleted = 0)"
+      "select store, key, value from entry where store in ('books','notes','goal') and (deleted is null or deleted = 0)"
     );
     const rows = res[0]?.values ?? [];
     const books: [string, Raw][] = [];
     const notesBy = new Map<string, Raw[]>();
+    let goal: Raw | null = null;
     for (const [store, key, value] of rows) {
       let v: Raw;
       try {
@@ -141,11 +142,17 @@ export async function parseBookmory(file: File): Promise<BookmoryBook[]> {
         continue;
       }
       if (store === "books") books.push([String(key), v]);
+      else if (store === "goal") {
+        // 지금 적용 중인 하루 시간 목표 (end 0 = 진행 중)
+        if (v.period === "daily" && v.condition === "time" && (!goal || (v.start ?? 0) > (goal.start ?? 0))) goal = v;
+      }
       else if (v.bid) notesBy.set(v.bid, [...(notesBy.get(v.bid) ?? []), v]);
     }
-    return books
-      .map(([k, b]) => convert(k, b, notesBy.get(k) ?? []))
-      .filter((x): x is BookmoryBook => !!x);
+    const g = goal as Raw | null;
+    return {
+      books: books.map(([k, b]) => convert(k, b, notesBy.get(k) ?? [])).filter((x): x is BookmoryBook => !!x),
+      goalMin: g && Number(g.goal) > 0 ? Math.round(Number(g.goal) / 60) : undefined,
+    };
   } finally {
     db.close();
   }

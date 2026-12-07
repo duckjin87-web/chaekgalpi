@@ -11,6 +11,7 @@ import { percentToPage } from "../lib/progress";
 import { lookupMissingMeta } from "../lib/bookSearch";
 import { useThemeSettings } from "../lib/appTheme";
 import TLink from "../components/common/TLink";
+import ReadingLogCard from "../components/timer/ReadingLogCard";
 import type { BookStatus } from "../types";
 
 type Tab = "mindmap" | "review";
@@ -508,6 +509,9 @@ export default function BookDetailPage() {
                 )}
               </div>
             )}
+
+            {/* 독서 타이머 · 기록 히스토리 */}
+            <ReadingLogCard book={book} />
 
             {/* 책 소개 */}
             {book.description && (

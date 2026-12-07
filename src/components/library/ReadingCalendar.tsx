@@ -10,6 +10,8 @@ interface Props {
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
 const MAX_LANES = 4;
+/** 막대는 완독일 기준 최대 30일까지만 (오래 묵힌 기간은 표시하지 않음) */
+const MAX_SPAN_DAYS = 30;
 // 책마다 구분되는 차분한 색 (테마와 무관하게 읽히도록 중간 채도)
 const COLORS = ["#e8a87c", "#85c1a8", "#8fb3de", "#d4a5d9", "#e6c86e", "#f19c9c", "#9fd0d6", "#b7c48a"];
 
@@ -23,6 +25,10 @@ const colorOf = (id: string) => {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return COLORS[h % COLORS.length];
+};
+const clampStart = (s: Date, end: Date) => {
+  const min = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (MAX_SPAN_DAYS - 1));
+  return s < min ? min : s;
 };
 const md = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
 
@@ -57,10 +63,10 @@ export default function ReadingCalendar({ books, onClose }: Props) {
         const end = parse(b.finishDate) ?? parse(b.createdAt);
         if (!end) continue;
         const s = parse(b.startDate);
-        out.push({ book: b, start: s && s <= end ? s : end, end, done: true });
+        out.push({ book: b, start: s && s <= end ? clampStart(s, end) : end, end, done: true });
       } else if (b.status === "읽는중" && showReading) {
         const s = parse(b.startDate) ?? parse(b.createdAt);
-        if (s) out.push({ book: b, start: s <= today ? s : today, end: today, done: false });
+        if (s) out.push({ book: b, start: s <= today ? clampStart(s, today) : today, end: today, done: false });
       }
     }
     return out;
@@ -102,13 +108,20 @@ export default function ReadingCalendar({ books, onClose }: Props) {
       if (lane < MAX_LANES) placed.push({ ...s, lane });
       else for (let i = s.col; i < s.col + s.len; i++) hidden[i] += 1;
     }
-    return { ws, placed, hidden, laneCount: Math.min(MAX_LANES, lanes.length) };
+    // 완독한 날 칸에 띄울 표지
+    const covers: Book[][] = Array.from({ length: 7 }, () => []);
+    for (const sp of spans) {
+      if (!sp.done || sp.end < ws || sp.end > we) continue;
+      covers[Math.round((sp.end.getTime() - ws.getTime()) / DAY)].push(sp.book);
+    }
+    const hasCovers = covers.some((c) => c.length);
+    return { ws, placed, hidden, covers, hasCovers, laneCount: Math.min(MAX_LANES, lanes.length) };
   });
 
   const inMonth = spans
     .filter((s) => s.start <= monthEnd && s.end >= monthStart)
     .sort((a, b) => Number(b.done) - Number(a.done) || b.end.getTime() - a.end.getTime());
-  const doneCount = inMonth.filter((s) => s.done && s.end >= monthStart).length;
+  const doneCount = inMonth.filter((s) => s.done && s.end >= monthStart && s.end <= monthEnd).length;
 
   const move = (n: number) => setCursor(new Date(y, m + n, 1));
 
@@ -153,11 +166,17 @@ export default function ReadingCalendar({ books, onClose }: Props) {
             ))}
           </div>
 
-          {weekRows.map(({ ws, placed, hidden, laneCount }) => (
+          {weekRows.map(({ ws, placed, hidden, covers, hasCovers, laneCount }) => {
+            const off = hasCovers ? 3 : 2; // 막대가 시작하는 줄
+            return (
             <div
               key={ws.toISOString()}
               className="grid grid-cols-7 border-t border-stone-200"
-              style={{ gridTemplateRows: `22px repeat(${laneCount}, 18px) 14px`, rowGap: 2, minHeight: 64 }}
+              style={{
+                gridTemplateRows: `22px ${hasCovers ? "52px " : ""}repeat(${laneCount}, 18px) 14px`,
+                rowGap: 2,
+                minHeight: 64,
+              }}
             >
               {Array.from({ length: 7 }, (_, i) => {
                 const d = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i);
@@ -175,6 +194,45 @@ export default function ReadingCalendar({ books, onClose }: Props) {
                   </span>
                 );
               })}
+              {covers.map((list, i) =>
+                list.length ? (
+                  <Link
+                    key={`c${i}`}
+                    to={`/book/${list[0].id}`}
+                    title={list.map((b) => b.title).join(", ")}
+                    style={{ gridColumn: i + 1, gridRow: 2 }}
+                    className="relative mx-auto block h-[50px] w-[35px]"
+                  >
+                    {list.length > 1 && (
+                      <span className="absolute -right-1 -top-1 h-[50px] w-[35px] rounded-[3px] bg-stone-400/70 shadow" aria-hidden="true" />
+                    )}
+                    <span
+                      className="relative grid h-full w-full place-items-center overflow-hidden rounded-[3px] text-[10px] font-bold text-stone-800"
+                      style={{
+                        background: colorOf(list[0].id),
+                        boxShadow: `0 0 0 2px ${colorOf(list[0].id)}, 0 2px 5px rgba(0,0,0,.25)`,
+                      }}
+                    >
+                      {list[0].coverUrl ? (
+                        <img
+                          src={list[0].coverUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                          onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                        />
+                      ) : (
+                        list[0].title.slice(0, 2)
+                      )}
+                    </span>
+                    {list.length > 1 && (
+                      <span className="absolute -bottom-1 -right-1.5 rounded-full bg-stone-900 px-1 text-[9px] font-bold leading-[14px] text-white">
+                        {list.length}
+                      </span>
+                    )}
+                  </Link>
+                ) : null
+              )}
               {placed.map((s) => (
                 <Link
                   key={s.book.id}
@@ -182,7 +240,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
                   title={`${s.book.title} (${md(s.start)} ~ ${s.done ? md(s.end) : "읽는 중"})`}
                   style={{
                     gridColumn: `${s.col + 1} / span ${s.len}`,
-                    gridRow: s.lane + 2,
+                    gridRow: s.lane + off,
                     background: colorOf(s.book.id),
                     opacity: s.done ? 1 : 0.55,
                     borderTopLeftRadius: s.cutL ? 0 : 6,
@@ -200,13 +258,14 @@ export default function ReadingCalendar({ books, onClose }: Props) {
               ))}
               {hidden.map((n, i) =>
                 n ? (
-                  <span key={`h${i}`} style={{ gridColumn: i + 1, gridRow: laneCount + 2 }} className="text-center text-[9px] text-stone-500">
+                  <span key={`h${i}`} style={{ gridColumn: i + 1, gridRow: laneCount + off }} className="text-center text-[9px] text-stone-500">
                     +{n}
                   </span>
                 ) : null
               )}
             </div>
-          ))}
+            );
+          })}
 
           <h3 className="mb-2 mt-5 px-1 text-[13px] font-semibold text-stone-600">이 달에 읽은 책</h3>
           {inMonth.length === 0 ? (

@@ -6,6 +6,7 @@ import WishPage from "./pages/WishPage";
 import ErrorBoundary from "./components/ErrorBoundary";
 import DataGuard from "./components/DataGuard";
 import BottomTabBar from "./components/common/BottomTabBar";
+import ReadingTimer from "./components/timer/ReadingTimer";
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
         <Route path="/wish" element={<WishPage />} />
       </Routes>
       <BottomTabBar />
+      <ReadingTimer />
       <DataGuard />
     </ErrorBoundary>
   );

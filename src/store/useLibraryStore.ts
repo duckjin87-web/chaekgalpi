@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Book, MindMap, MindMapEdge, MindMapNode, Review } from "../types";
+import type { Book, MindMap, MindMapEdge, MindMapNode, ReadingSession, Review } from "../types";
 import { seedBooks, seedMindMaps, seedReviews } from "../data/seed";
 import { libraryStorage } from "../lib/persistStorage";
 import {
@@ -16,6 +16,13 @@ interface LibraryState {
   reviews: Review[];
   bookmarkPalette: string[];
   memoPalette: string[];
+  /** 하루 독서 목표(분) — 없으면 기본값 */
+  dailyGoalMin?: number;
+  setDailyGoal: (min: number) => void;
+
+  /** 타이머/기록 한 번 저장 — 페이지가 있으면 현재 페이지도 갱신 */
+  logSession: (bookId: string, s: ReadingSession) => void;
+  removeSession: (bookId: string, start: string) => void;
 
   addBook: (book: Omit<Book, "id" | "createdAt">) => Book;
   updateBook: (id: string, patch: Partial<Book>) => void;
@@ -139,6 +146,30 @@ export const useLibraryStore = create<LibraryState>()(
           };
           return { reviews: [...state.reviews, newReview] };
         }),
+
+      setDailyGoal: (min: number) => set({ dailyGoalMin: Math.max(5, Math.min(600, Math.round(min))) }),
+
+      logSession: (bookId: string, sess: ReadingSession) =>
+        set((state: LibraryState) => ({
+          books: state.books.map((b: Book) => {
+            if (b.id !== bookId) return b;
+            const sessions = [...(b.sessions ?? []), sess].sort((x, y) => x.start.localeCompare(y.start));
+            const patch: Partial<Book> = { sessions };
+            if (sess.page != null && sess.page > (b.currentPage ?? 0)) patch.currentPage = sess.page;
+            if (b.status === "읽고싶음") {
+              patch.status = "읽는중";
+              patch.startDate = b.startDate ?? sess.start;
+            }
+            return { ...b, ...patch };
+          }),
+        })),
+
+      removeSession: (bookId: string, start: string) =>
+        set((state: LibraryState) => ({
+          books: state.books.map((b: Book) =>
+            b.id === bookId ? { ...b, sessions: (b.sessions ?? []).filter((x) => x.start !== start) } : b
+          ),
+        })),
 
       importBooks: (items: ImportItem[]) => {
         const now = new Date().toISOString();

@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
 import ReadingCalendar from "./ReadingCalendar";
+import HabitSheet from "./HabitSheet";
+import { useLibraryStore } from "../../store/useLibraryStore";
+import { DEFAULT_GOAL_MIN, addDays, currentStreak, dailyTotals, dayKey } from "../../lib/readingTime";
 import type { Book, MindMap } from "../../types";
 import TLink from "../common/TLink";
 import { percentToPage } from "../../lib/progress";
@@ -38,6 +41,25 @@ function progressOf(b: Book): { percent: number; left: string | null } {
 export default function JournalSummary({ books, mindMaps, current }: JournalSummaryProps) {
   const now = new Date();
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [habitOpen, setHabitOpen] = useState(false);
+  const goal = useLibraryStore((st) => st.dailyGoalMin) ?? DEFAULT_GOAL_MIN;
+
+  const habit = useMemo(() => {
+    const days = dailyTotals(books);
+    const t = new Date();
+    const monday = addDays(t, -((t.getDay() + 6) % 7));
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(monday, i);
+      return { label: "월화수목금토일"[i], sec: days.get(dayKey(d))?.sec ?? 0, today: i === (t.getDay() + 6) % 7 };
+    });
+    return {
+      todaySec: days.get(dayKey(t))?.sec ?? 0,
+      streak: currentStreak(days),
+      week,
+      weekSec: week.reduce((a, w) => a + w.sec, 0),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [books]);
 
   const stats = useMemo(() => {
     const months = Array.from({ length: 6 }, (_, i) => {
@@ -102,6 +124,54 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
         </TLink>
       )}
 
+      <button
+        type="button"
+        onClick={() => setHabitOpen(true)}
+        aria-label="오늘의 독서 — 눌러서 독서 습관 보기"
+        className="paper-card flex items-center gap-4 rounded-2xl p-4 text-left active:opacity-80"
+      >
+        {(() => {
+          const todayMin = Math.floor(habit.todaySec / 60);
+          const ratio = Math.min(1, todayMin / goal);
+          const R = 26;
+          const C = 2 * Math.PI * R;
+          const weekMax = Math.max(goal * 60, ...habit.week.map((w) => w.sec));
+          return (
+            <>
+              <div className="relative grid h-[64px] w-[64px] flex-none place-items-center">
+                <svg width="64" height="64" viewBox="0 0 64 64" className="-rotate-90">
+                  <circle cx="32" cy="32" r={R} fill="none" stroke="rgb(var(--accent-600) / 0.15)" strokeWidth="7" />
+                  <circle cx="32" cy="32" r={R} fill="none" stroke="rgb(var(--accent-600))" strokeWidth="7" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - ratio)} />
+                </svg>
+                <span className="absolute text-[13px] font-bold text-stone-900">{Math.round(ratio * 100)}%</span>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-semibold text-emerald-600">오늘의 독서</span>
+                <span className="flex items-baseline gap-0.5">
+                  <span className="text-[24px] font-bold leading-tight text-stone-900">{todayMin}</span>
+                  <span className="text-[13px] font-semibold text-stone-500">/ {goal}분</span>
+                </span>
+                <span className="truncate text-xs text-stone-500">
+                  {habit.streak > 0 ? `🔥 ${habit.streak}일 연속` : "타이머로 첫 기록을"}
+                </span>
+                <span className="truncate text-xs text-stone-500">이번 주 {Math.round(habit.weekSec / 60)}분</span>
+              </div>
+              <div className="flex h-[56px] flex-none items-end gap-1" aria-hidden="true">
+                {habit.week.map((w) => (
+                  <div key={w.label} className="flex h-full w-2.5 flex-col items-center justify-end gap-0.5">
+                    <div
+                      className={`w-full rounded-sm ${w.sec >= goal * 60 ? "bg-emerald-600" : w.sec ? "bg-emerald-600/50" : "bg-stone-300"}`}
+                      style={{ height: `${Math.max(3, (w.sec / weekMax) * 40)}px` }}
+                    />
+                    <span className={`text-[9px] ${w.today ? "font-bold text-stone-900" : "text-stone-400"}`}>{w.label}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+      </button>
+
       <div className="grid grid-cols-2 gap-3">
         <div className="paper-card flex flex-col gap-1 rounded-2xl p-4">
           <span className="text-[13px] font-semibold text-amber-600">이번 달 완독</span>
@@ -155,6 +225,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
         </div>
       </button>
       {calendarOpen && <ReadingCalendar books={books} onClose={() => setCalendarOpen(false)} />}
+      {habitOpen && <HabitSheet books={books} onClose={() => setHabitOpen(false)} />}
     </div>
   );
 }

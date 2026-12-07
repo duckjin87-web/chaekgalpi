@@ -1,0 +1,116 @@
+// 독서 시간 · 습관 계산 도우미
+import type { Book, ReadingSession } from "../types";
+
+export const DEFAULT_GOAL_MIN = 30;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** 로컬 날짜 키 YYYY-MM-DD */
+export function dayKey(d: Date | string | number): string {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+export function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+/** 3725초 → "1시간 2분", 45초 → "1분 미만" */
+export function fmtDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  if (m < 1) return sec > 0 ? "1분 미만" : "0분";
+  const h = Math.floor(m / 60);
+  return h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`;
+}
+
+/** 타이머 표시 mm:ss / h:mm:ss */
+export function fmtClock(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+
+export interface DayInfo {
+  sec: number;
+  /** 페이지만 기록한 날도 '읽은 날'로 친다 */
+  logged: boolean;
+  books: Set<string>;
+}
+
+/** 모든 책의 기록을 날짜별로 합산 */
+export function dailyTotals(books: Book[]): Map<string, DayInfo> {
+  const map = new Map<string, DayInfo>();
+  for (const b of books) {
+    for (const s of b.sessions ?? []) {
+      const k = dayKey(s.start);
+      const cur = map.get(k) ?? { sec: 0, logged: false, books: new Set<string>() };
+      cur.sec += s.sec ?? 0;
+      cur.logged = true;
+      cur.books.add(b.id);
+      map.set(k, cur);
+    }
+  }
+  return map;
+}
+
+/** 오늘(또는 어제)까지 이어진 연속 독서 일수 */
+export function currentStreak(days: Map<string, DayInfo>, today = new Date()): number {
+  let d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!days.get(dayKey(d))?.logged) d = addDays(d, -1); // 오늘 아직 안 읽었어도 어제까지 이어졌으면 유지
+  let n = 0;
+  while (days.get(dayKey(d))?.logged) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+export function longestStreak(days: Map<string, DayInfo>): number {
+  const keys = [...days.entries()].filter(([, v]) => v.logged).map(([k]) => k).sort();
+  let best = 0;
+  let run = 0;
+  let prev: number | null = null;
+  for (const k of keys) {
+    const [y, m, d] = k.split("-").map(Number);
+    const t = new Date(y, m - 1, d).getTime();
+    run = prev !== null && Math.round((t - prev) / DAY) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = t;
+  }
+  return best;
+}
+
+export interface BookTimeStats {
+  totalSec: number;
+  count: number;
+  /** 시간당 페이지(전자책은 %) */
+  perHour: number | null;
+  /** 남은 분량을 읽는 데 걸릴 예상 초 */
+  etaSec: number | null;
+}
+
+export function bookTimeStats(book: Book): BookTimeStats {
+  const ss: ReadingSession[] = [...(book.sessions ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+  let totalSec = 0;
+  let pages = 0;
+  let timedSec = 0;
+  let prevPage = 0;
+  for (const s of ss) {
+    totalSec += s.sec ?? 0;
+    if (s.page != null) {
+      const delta = s.page - prevPage;
+      if (s.sec && s.sec >= 60 && delta > 0) {
+        pages += delta;
+        timedSec += s.sec;
+      }
+      prevPage = Math.max(prevPage, s.page);
+    }
+  }
+  const perHour = timedSec >= 300 && pages > 0 ? pages / (timedSec / 3600) : null;
+  const total = book.bookType === "전자책" ? 100 : book.pageCount ?? 0;
+  const left = total - (book.currentPage ?? 0);
+  const etaSec = perHour && left > 0 && book.status !== "완독" ? (left / perHour) * 3600 : null;
+  return { totalSec, count: ss.filter((s) => s.sec).length, perHour, etaSec };
+}

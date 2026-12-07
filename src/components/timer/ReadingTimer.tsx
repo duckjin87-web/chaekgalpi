@@ -1,0 +1,263 @@
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { elapsedMs, useTimerStore } from "../../store/useTimerStore";
+import { useLibraryStore } from "../../store/useLibraryStore";
+import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration } from "../../lib/readingTime";
+
+const TAB_ROUTES = ["/", "/wish", "/recover"];
+
+function beep() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    [0, 0.35, 0.7].forEach((t) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.25, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + t);
+      o.stop(ctx.currentTime + t + 0.3);
+    });
+    setTimeout(() => void ctx.close(), 1500);
+  } catch {
+    /* 소리 못 내는 환경 */
+  }
+  navigator.vibrate?.([200, 100, 200]);
+}
+
+/** 전체 화면 독서 타이머 + 접었을 때 떠 있는 작은 알약 */
+export default function ReadingTimer() {
+  const { active, open, pause, resume, setTarget, setOpen, stop, discard } = useTimerStore();
+  const book = useLibraryStore((s) => (active ? s.books.find((b) => b.id === active.bookId) : undefined));
+  const goal = useLibraryStore((s) => s.dailyGoalMin) ?? DEFAULT_GOAL_MIN;
+  const logSession = useLibraryStore((s) => s.logSession);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [, tick] = useState(0);
+  const [finishing, setFinishing] = useState(false);
+  const [page, setPage] = useState("");
+  const [memo, setMemo] = useState("");
+  const firedRef = useRef(false);
+
+  const running = !!active?.runningSince;
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 500);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  // 책이 지워졌으면 타이머도 정리
+  useEffect(() => {
+    if (active && !book) discard();
+  }, [active, book, discard]);
+
+  const ms = active ? elapsedMs(active) : 0;
+  const targetMs = active?.targetMin ? active.targetMin * 60000 : null;
+  const reached = targetMs !== null && ms >= targetMs;
+
+  useEffect(() => {
+    if (!active) firedRef.current = false;
+    else if (reached && running && !firedRef.current) {
+      firedRef.current = true;
+      beep();
+    } else if (!reached) firedRef.current = false;
+  }, [active, reached, running]);
+
+  if (!active || !book) return null;
+
+  const isEbook = book.bookType === "전자책";
+  const total = isEbook ? 100 : book.pageCount ?? 0;
+
+  if (!open) {
+    const bottom = TAB_ROUTES.includes(pathname) ? 88 : 16;
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        style={{ bottom: `calc(env(safe-area-inset-bottom) + ${bottom}px)` }}
+        className="fixed right-4 z-[55] flex items-center gap-2 rounded-full bg-stone-900/90 py-2 pl-3 pr-4 text-white shadow-xl backdrop-blur"
+        aria-label="독서 타이머 열기"
+      >
+        <span className={`h-2 w-2 rounded-full ${running ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
+        <span className="font-mono text-[15px] font-semibold tabular-nums">
+          {targetMs !== null && !reached ? fmtClock(targetMs - ms) : fmtClock(ms)}
+        </span>
+        <span className="max-w-[110px] truncate text-[12px] text-white/70">{book.title}</span>
+      </button>
+    );
+  }
+
+  const chips = Array.from(new Set<number | null>([null, 10, 20, 30, goal]));
+  const shown = targetMs !== null ? (reached ? ms - targetMs : targetMs - ms) : ms;
+  const ratio = targetMs ? Math.min(1, ms / targetMs) : (ms % 3600000) / 3600000;
+  const R = 112;
+  const C = 2 * Math.PI * R;
+
+  function openFinish() {
+    pause();
+    setPage(book?.currentPage != null ? String(book.currentPage) : "");
+    setMemo("");
+    setFinishing(true);
+  }
+
+  function save() {
+    const r = stop();
+    setFinishing(false);
+    if (!r) return;
+    const n = Number(page);
+    logSession(r.bookId, {
+      start: new Date(r.startedAt).toISOString(),
+      sec: r.sec,
+      page: page.trim() !== "" && !Number.isNaN(n) ? Math.max(0, total ? Math.min(total, n) : n) : undefined,
+      memo: memo.trim() || undefined,
+    });
+    if (!pathname.startsWith(`/book/${r.bookId}`)) navigate(`/book/${r.bookId}`);
+  }
+
+  function cancelAll() {
+    if (!window.confirm("이번 독서 시간을 기록하지 않고 버릴까요?")) return;
+    setFinishing(false);
+    discard();
+  }
+
+  return (
+    <div className="paper-texture fixed inset-0 z-[60] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="flex items-center gap-2 px-4 py-3">
+        <button onClick={() => setOpen(false)} aria-label="작게 보기" className="grid h-10 w-10 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        <div className="min-w-0 flex-1 text-center">
+          <div className="truncate text-[15px] font-semibold text-ink">{book.title}</div>
+          <div className="truncate text-[12px] text-stone-500">{book.author}</div>
+        </div>
+        <button onClick={cancelAll} className="rounded-full px-3 py-2 text-[13px] text-stone-500 active:bg-stone-200">
+          취소
+        </button>
+      </div>
+
+      {!finishing ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-7 px-6">
+          <div className="relative grid place-items-center">
+            <svg width="260" height="260" viewBox="0 0 260 260" className="-rotate-90">
+              <circle cx="130" cy="130" r={R} fill="none" stroke="rgb(var(--accent-600) / 0.14)" strokeWidth="10" />
+              <circle
+                cx="130"
+                cy="130"
+                r={R}
+                fill="none"
+                stroke={reached ? "rgb(var(--second-500, 245 158 11))" : "rgb(var(--accent-600))"}
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={C}
+                strokeDashoffset={C * (1 - ratio)}
+                style={{ transition: "stroke-dashoffset .5s linear" }}
+              />
+            </svg>
+            <div className="absolute flex flex-col items-center">
+              {book.coverUrl && (
+                <img
+                  src={book.coverUrl}
+                  alt=""
+                  className="mb-2 h-16 w-11 rounded object-cover shadow-md"
+                  onError={(e) => (e.currentTarget.style.display = "none")}
+                />
+              )}
+              <span className="font-mono text-[44px] font-bold leading-none tabular-nums text-ink">
+                {reached ? "+" : ""}
+                {fmtClock(shown)}
+              </span>
+              <span className="mt-1.5 text-[12px] font-semibold text-stone-500">
+                {targetMs === null ? "스톱워치" : reached ? "목표 달성! 계속 읽는 중" : `${active.targetMin}분 목표 · 남은 시간`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2">
+            {chips.map((c) => (
+              <button
+                key={String(c)}
+                onClick={() => setTarget(c)}
+                className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${
+                  active.targetMin === c ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-600"
+                }`}
+              >
+                {c === null ? "스톱워치" : c === goal ? `하루 목표 ${c}분` : `${c}분`}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-5">
+            <button
+              onClick={running ? pause : resume}
+              className="grid h-16 w-16 place-items-center rounded-full border-2 border-stone-300 text-ink active:bg-stone-200"
+              aria-label={running ? "일시정지" : "계속"}
+            >
+              {running ? (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+              ) : (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+              )}
+            </button>
+            <button onClick={openFinish} className="h-16 rounded-full bg-emerald-600 px-8 text-[16px] font-bold text-white shadow-lg active:opacity-80">
+              읽기 종료
+            </button>
+          </div>
+          {!running && <p className="-mt-3 text-[12px] text-amber-600">일시정지됨</p>}
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 pt-6">
+          <div className="text-center">
+            <p className="text-[13px] text-stone-500">이번에 읽은 시간</p>
+            <p className="mt-1 text-[32px] font-bold text-ink">{fmtDuration(Math.round(ms / 1000))}</p>
+          </div>
+          <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
+            <span className="text-[13px] font-semibold text-stone-600">{isEbook ? "어디까지 읽었나요? (%)" : "몇 쪽까지 읽었나요?"}</span>
+            <div className="flex items-center gap-2">
+              {!isEbook && <span className="text-stone-400">p.</span>}
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={total || undefined}
+                value={page}
+                onChange={(e) => setPage(e.target.value)}
+                className="w-28 rounded-lg border border-stone-300 bg-white px-3 py-2 text-center text-[20px] font-bold text-ink"
+              />
+              {total > 0 && <span className="text-stone-400">{isEbook ? "%" : `/ ${total}`}</span>}
+            </div>
+            {book.currentPage != null && (
+              <span className="text-[11px] text-stone-400">지난 기록: {isEbook ? `${book.currentPage}%` : `p.${book.currentPage}`}</span>
+            )}
+          </label>
+          <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
+            <span className="text-[13px] font-semibold text-stone-600">한 줄 메모 (선택)</span>
+            <textarea
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              rows={3}
+              placeholder="오늘 읽은 부분에서 남기고 싶은 것"
+              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-[15px] text-stone-800"
+            />
+          </label>
+          <div className="flex gap-2 pb-6">
+            <button
+              onClick={() => {
+                setFinishing(false);
+                resume();
+              }}
+              className="flex-1 rounded-xl border border-stone-300 py-3 text-[15px] font-semibold text-stone-700"
+            >
+              계속 읽기
+            </button>
+            <button onClick={save} className="flex-[2] rounded-xl bg-emerald-600 py-3 text-[15px] font-bold text-white">
+              기록 저장
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

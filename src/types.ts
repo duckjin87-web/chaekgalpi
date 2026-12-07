@@ -55,6 +55,8 @@ export interface ReadingSession {
   sec?: number;
   /** 기록 시점의 페이지(전자책은 %) */
   page?: number;
+  /** 한 줄 메모 */
+  memo?: string;
 }
 
 export interface BookCandidate {

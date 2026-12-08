@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Book } from "../../types";
-import { useTimerStore } from "../../store/useTimerStore";
+import { startReading, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { bookTimeStats, fmtDuration } from "../../lib/readingTime";
 
@@ -9,8 +9,6 @@ const WD = ["일", "월", "화", "수", "목", "금", "토"];
 /** 책 상세: 읽기 시작 버튼 + 누적 독서 시간 + 기록 히스토리 */
 export default function ReadingLogCard({ book }: { book: Book }) {
   const active = useTimerStore((s) => s.active);
-  const start = useTimerStore((s) => s.start);
-  const setOpen = useTimerStore((s) => s.setOpen);
   const removeSession = useLibraryStore((s) => s.removeSession);
   const [all, setAll] = useState(false);
   // 기록 히스토리는 기본으로 접어 둔다
@@ -23,9 +21,7 @@ export default function ReadingLogCard({ book }: { book: Book }) {
   const mine = active?.bookId === book.id;
 
   function onStart() {
-    if (mine) return setOpen(true);
-    if (active && !window.confirm("다른 책의 타이머가 진행 중이에요. 그 기록을 버리고 이 책으로 시작할까요?")) return;
-    start(book.id, null);
+    startReading(book.id);
   }
 
   return (

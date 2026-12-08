@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import ReadingCalendar from "./ReadingCalendar";
+import { startReading, useTimerStore } from "../../store/useTimerStore";
 import HabitSheet from "./HabitSheet";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, addDays, currentStreak, dailyTotals, dayKey } from "../../lib/readingTime";
@@ -42,6 +43,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
   const now = new Date();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [habitOpen, setHabitOpen] = useState(false);
+  const readingNow = useTimerStore((st) => !!current && st.active?.bookId === current.id);
   const goal = useLibraryStore((st) => st.dailyGoalMin) ?? DEFAULT_GOAL_MIN;
 
   const habit = useMemo(() => {
@@ -95,6 +97,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
   return (
     <div className="journal-summary flex flex-col gap-3">
       {current && prog && (
+        <div className="relative">
         <TLink to={`/book/${current.id}`} className="paper-card block rounded-2xl p-4">
           <div className="flex items-center gap-2 text-[15px] font-semibold text-emerald-600">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
@@ -122,6 +125,15 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
             </div>
           </div>
         </TLink>
+        {/* 카드에서 바로 읽기 시작 */}
+        <button
+          onClick={() => startReading(current.id)}
+          aria-label={`${current.title} 읽기 시작`}
+          className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-[13px] font-bold text-white shadow-md active:opacity-80"
+        >
+          {readingNow ? "⏱ 이어서" : "▶ 읽기"}
+        </button>
+        </div>
       )}
 
       <button

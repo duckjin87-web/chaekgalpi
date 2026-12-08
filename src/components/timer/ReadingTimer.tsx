@@ -4,6 +4,7 @@ import { elapsedMs, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration } from "../../lib/readingTime";
 import MindMapEditor from "../mindmap/MindMapEditor";
+import PageWheel from "./PageWheel";
 
 const TAB_ROUTES = ["/", "/wish", "/recover"];
 
@@ -30,7 +31,7 @@ function beep() {
 
 /** 전체 화면 독서 타이머 + 접었을 때 떠 있는 작은 알약 */
 export default function ReadingTimer() {
-  const { active, open, pause, resume, setTarget, setOpen, stop, discard } = useTimerStore();
+  const { active, open, pause, resume, setTarget, setOpen, stop, discard, mapOpen, setMapOpen, finishReq } = useTimerStore();
   const book = useLibraryStore((s) => (active ? s.books.find((b) => b.id === active.bookId) : undefined));
   const goal = useLibraryStore((s) => s.dailyGoalMin) ?? DEFAULT_GOAL_MIN;
   const logSession = useLibraryStore((s) => s.logSession);
@@ -38,7 +39,7 @@ export default function ReadingTimer() {
   const navigate = useNavigate();
   const [, tick] = useState(0);
   const [finishing, setFinishing] = useState(false);
-  const [page, setPage] = useState("");
+  const [page, setPage] = useState(0);
   const [memo, setMemo] = useState("");
   // 타이머 아래로 스크롤하면 그 책의 마인드맵 — 처음 내려갈 때 한 번만 그린다
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -46,6 +47,17 @@ export default function ReadingTimer() {
   const [showMap, setShowMap] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const firedRef = useRef(false);
+  const swipeRef = useRef<number | null>(null);
+
+  // 미니 바의 '종료' → 큰 화면에서 쪽수 입력
+  useEffect(() => {
+    if (!finishReq || !active) return;
+    useTimerStore.getState().pause();
+    setPage(book?.currentPage ?? 0);
+    setMemo("");
+    setFinishing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishReq]);
 
   const running = !!active?.runningSince;
   useEffect(() => {
@@ -76,21 +88,81 @@ export default function ReadingTimer() {
   const isEbook = book.bookType === "전자책";
   const total = isEbook ? 100 : book.pageCount ?? 0;
 
-  if (!open) {
-    const bottom = TAB_ROUTES.includes(pathname) ? 88 : 16;
-    return (
+  const clockText = targetMs !== null && !reached ? fmtClock(targetMs - ms) : (reached ? "+" : "") + fmtClock(reached && targetMs ? ms - targetMs : ms);
+
+  /** 음악 앱 '지금 재생 중' 같은 바 — 누르면 큰 타이머 */
+  const bar = (where: "float" | "top") => (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => useTimerStore.setState({ open: true, mapOpen: false })}
+      onKeyDown={(e) => e.key === "Enter" && useTimerStore.setState({ open: true, mapOpen: false })}
+      aria-label="큰 타이머 열기"
+      className={`flex items-center gap-2.5 bg-stone-900/95 text-white shadow-xl backdrop-blur ${
+        where === "float" ? "rounded-2xl py-2 pl-2 pr-2.5" : "rounded-xl py-1.5 pl-1.5 pr-2"
+      }`}
+    >
+      <div className="h-10 w-7 flex-none overflow-hidden rounded bg-stone-600">
+        {book.coverUrl && <img src={book.coverUrl} alt="" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13px] font-semibold">{book.title}</div>
+        <div className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums text-white/75">
+          <span className={`h-1.5 w-1.5 rounded-full ${running ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
+          {clockText}
+          {targetMs !== null && <span className="font-sans text-[11px] text-white/50">· {active.targetMin}분 목표</span>}
+        </div>
+      </div>
       <button
-        onClick={() => setOpen(true)}
-        style={{ bottom: `calc(env(safe-area-inset-bottom) + ${bottom}px)` }}
-        className="fixed right-4 z-[55] flex items-center gap-2 rounded-full bg-stone-900/90 py-2 pl-3 pr-4 text-white shadow-xl backdrop-blur"
-        aria-label="독서 타이머 열기"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (running) pause();
+          else resume();
+        }}
+        aria-label={running ? "일시정지" : "계속"}
+        className="grid h-9 w-9 place-items-center rounded-full bg-white/10"
       >
-        <span className={`h-2 w-2 rounded-full ${running ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
-        <span className="font-mono text-[15px] font-semibold tabular-nums">
-          {targetMs !== null && !reached ? fmtClock(targetMs - ms) : fmtClock(ms)}
-        </span>
-        <span className="max-w-[110px] truncate text-[12px] text-white/70">{book.title}</span>
+        {running ? (
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+        ) : (
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+        )}
       </button>
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          useTimerStore.getState().requestFinish();
+        }}
+        className="h-9 rounded-full bg-emerald-600 px-3 text-[13px] font-bold text-white"
+      >
+        종료
+      </button>
+    </div>
+  );
+
+  if (!open) {
+    const bottom = TAB_ROUTES.includes(pathname) ? 76 : 12;
+    return (
+      <div className="fixed inset-x-3 z-[55]" style={{ bottom: `calc(env(safe-area-inset-bottom) + ${bottom}px)` }}>
+        {bar("float")}
+      </div>
+    );
+  }
+
+  // 전체 화면 마인드맵 — 위에 타이머 바(누르면 큰 타이머), 아래는 마인드맵 도구 자리
+  if (mapOpen && !finishing) {
+    return (
+      <div className="paper-texture fixed inset-0 z-[60] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div className="flex flex-none items-center gap-2 px-2 py-2">
+          <button onClick={() => setOpen(false)} aria-label="작게 보기" className="grid h-9 w-9 flex-none place-items-center rounded-full text-stone-600 active:bg-stone-200">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          <div className="min-w-0 flex-1">{bar("top")}</div>
+        </div>
+        <div className="min-h-0 flex-1 px-2 pb-2">
+          <MindMapEditor bookId={book.id} />
+        </div>
+      </div>
     );
   }
 
@@ -102,7 +174,7 @@ export default function ReadingTimer() {
 
   function openFinish() {
     pause();
-    setPage(book?.currentPage != null ? String(book.currentPage) : "");
+    setPage(book?.currentPage ?? 0);
     setMemo("");
     setFinishing(true);
   }
@@ -111,11 +183,11 @@ export default function ReadingTimer() {
     const r = stop();
     setFinishing(false);
     if (!r) return;
-    const n = Number(page);
     logSession(r.bookId, {
       start: new Date(r.startedAt).toISOString(),
       sec: r.sec,
-      page: page.trim() !== "" && !Number.isNaN(n) ? Math.max(0, total ? Math.min(total, n) : n) : undefined,
+      // 지난 기록과 같으면(안 움직였으면) 쪽수는 남기지 않음
+      page: page > 0 && page !== (book?.currentPage ?? -1) ? Math.max(0, total ? Math.min(total, page) : page) : undefined,
       memo: memo.trim() || undefined,
     });
     if (!pathname.startsWith(`/book/${r.bookId}`)) navigate(`/book/${r.bookId}`);
@@ -128,8 +200,20 @@ export default function ReadingTimer() {
   }
 
   return (
-    <div className="paper-texture fixed inset-0 z-[60] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div className="flex flex-none items-center gap-2 px-4 py-3">
+    <div
+      className="paper-texture fixed inset-0 z-[60] flex flex-col"
+      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      // 맨 위에서 아래로 쓸어내리면 작은 바로
+      onTouchStart={(e) => {
+        swipeRef.current = !finishing && (scrollRef.current?.scrollTop ?? 0) <= 0 && e.touches[0].clientY < window.innerHeight * 0.6 ? e.touches[0].clientY : null;
+      }}
+      onTouchEnd={(e) => {
+        if (swipeRef.current !== null && e.changedTouches[0].clientY - swipeRef.current > 90) setOpen(false);
+        swipeRef.current = null;
+      }}
+    >
+      <div className="mx-auto mt-1.5 h-1 w-10 flex-none rounded-full bg-stone-300" aria-hidden="true" />
+      <div className="flex flex-none items-center gap-2 px-4 py-2">
         <button onClick={() => setOpen(false)} aria-label="작게 보기" className="grid h-10 w-10 place-items-center rounded-full text-stone-600 active:bg-stone-200">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
             <path d="M6 9l6 6 6-6" />
@@ -250,6 +334,13 @@ export default function ReadingTimer() {
               읽기 종료
             </button>
           </div>
+          <button
+            onClick={() => setMapOpen(true)}
+            className="-mt-2 flex items-center gap-1.5 rounded-full border border-stone-300 px-4 py-2 text-[14px] font-semibold text-stone-700 active:bg-stone-200"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.5 12h3l4-5M11.5 12l4 5" /></svg>
+            마인드맵 전체 화면
+          </button>
           {!running && <p className="-mt-3 text-[12px] text-amber-600">일시정지됨</p>}
           <button
             onClick={() => {
@@ -279,25 +370,27 @@ export default function ReadingTimer() {
             <p className="text-[13px] text-stone-500">이번에 읽은 시간</p>
             <p className="mt-1 text-[32px] font-bold text-ink">{fmtDuration(Math.round(ms / 1000))}</p>
           </div>
-          <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
-            <span className="text-[13px] font-semibold text-stone-600">{isEbook ? "어디까지 읽었나요? (%)" : "몇 쪽까지 읽었나요?"}</span>
-            <div className="flex items-center gap-2">
-              {!isEbook && <span className="text-stone-400">p.</span>}
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={total || undefined}
-                value={page}
-                onChange={(e) => setPage(e.target.value)}
-                className="w-28 rounded-lg border border-stone-300 bg-white px-3 py-2 text-center text-[20px] font-bold text-ink"
-              />
-              {total > 0 && <span className="text-stone-400">{isEbook ? "%" : `/ ${total}`}</span>}
+          <div className="paper-card flex flex-col gap-2 rounded-2xl p-4">
+            <div className="flex items-baseline justify-between">
+              <span className="text-[13px] font-semibold text-stone-600">{isEbook ? "어디까지 읽었나요?" : "몇 쪽까지 읽었나요?"}</span>
+              <span className="text-[11px] text-stone-400">
+                {book.currentPage != null ? `지난 기록 ${isEbook ? `${book.currentPage}%` : `p.${book.currentPage}`}` : ""}
+                {!isEbook && total > 0 ? ` · 전체 ${total}쪽` : ""}
+              </span>
             </div>
-            {book.currentPage != null && (
-              <span className="text-[11px] text-stone-400">지난 기록: {isEbook ? `${book.currentPage}%` : `p.${book.currentPage}`}</span>
+            {/* 돌려서 맞추기 */}
+            <PageWheel
+              value={page}
+              max={total > 0 ? total : Math.max(2000, (book.currentPage ?? 0) + 500)}
+              onChange={setPage}
+              unit={isEbook ? "%" : "쪽"}
+            />
+            {page !== (book.currentPage ?? 0) && (
+              <span className="text-center text-[12px] font-semibold text-emerald-700">
+                이번에 {isEbook ? `${page - (book.currentPage ?? 0)}%` : `${page - (book.currentPage ?? 0)}쪽`} 읽음
+              </span>
             )}
-          </label>
+          </div>
           <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
             <span className="text-[13px] font-semibold text-stone-600">한 줄 메모 (선택)</span>
             <textarea

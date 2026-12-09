@@ -60,7 +60,9 @@ export default function LibraryPage() {
   const lastTouched = (b: Book): number => {
     const mm = mindMaps.find((m) => m.bookId === b.id)?.updatedAt;
     const rv = reviews.find((r) => r.bookId === b.id)?.updatedAt;
+    const lastSession = b.sessions?.length ? b.sessions[b.sessions.length - 1].start : 0;
     return Math.max(
+      new Date(lastSession).getTime() || 0,
       new Date(mm ?? 0).getTime() || 0,
       new Date(rv ?? 0).getTime() || 0,
       new Date(b.createdAt).getTime() || 0
@@ -74,6 +76,7 @@ export default function LibraryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredBooks, mindMaps, reviews]);
 
+  // 최근에 읽은 책부터 (inProgressBooks 정렬 그대로) — 맨 앞 책을 바로 골라 읽기 쉽게
   const readingBooks = inProgressBooks.filter((b) => b.status === "읽는중");
   // 읽고 싶은 책은 최근에 적은 것부터
   const wishBooks = filteredBooks
@@ -113,17 +116,6 @@ export default function LibraryPage() {
         <h1 className="font-serif text-[34px] font-extrabold leading-tight tracking-tight text-ink">책갈피</h1>
       </header>
 
-      {/* 저널형 요약 — 지금 읽는 책 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 */}
-      <div className="mb-5">
-        <JournalSummary
-          books={books}
-          mindMaps={mindMaps}
-          current={books
-            .filter((b) => b.status === "읽는중")
-            .sort((a, b) => lastTouched(b) - lastTouched(a))[0]}
-        />
-      </div>
-
       <LibraryToolbar
         search={search}
         onSearchChange={setSearch}
@@ -141,6 +133,7 @@ export default function LibraryPage() {
         <div className="mb-6">
           <div className="mb-1 flex items-baseline gap-2">
             <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중</p>
+            <span className="text-[12px] text-stone-500">{readingBooks.length}권 · ▶ 눌러 바로 읽기</span>
           </div>
           <div className="stagger flex gap-2 overflow-x-auto pb-3">
             {readingBooks.map((book) => (
@@ -164,6 +157,11 @@ export default function LibraryPage() {
       {filteredBooks.length === 0 && (
         <p className="mb-4 text-sm text-stone-400">조건에 맞는 책이 없어요.</p>
       )}
+
+      {/* 저널형 요약 — 오늘의 독서 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 */}
+      <div className="mb-6">
+        <JournalSummary books={books} mindMaps={mindMaps} />
+      </div>
 
       {/* 하단: 3단 목재 책장 */}
       <ThreeTierShelf

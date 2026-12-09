@@ -111,6 +111,9 @@ export default function ReadingTimer() {
           <span className={`h-1.5 w-1.5 rounded-full ${running ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
           {clockText}
           {targetMs !== null && <span className="font-sans text-[11px] text-white/50">· {active.targetMin}분 목표</span>}
+          {book.currentPage ? (
+            <span className="font-sans text-[11px] text-white/50">· {isEbook ? `${book.currentPage}%` : `p.${book.currentPage}`}부터</span>
+          ) : null}
         </div>
       </div>
       <button
@@ -302,6 +305,22 @@ export default function ReadingTimer() {
                 {targetMs === null ? "스톱워치" : reached ? "목표 달성! 계속 읽는 중" : `${active.targetMin}분 목표 · 남은 시간`}
               </span>
             </div>
+          </div>
+
+          {/* 마지막으로 읽은 곳 — 여기서부터 이어 읽기 */}
+          <div className="-mt-3 flex items-center gap-2 rounded-full bg-stone-900/5 px-4 py-2 text-[14px] text-stone-700">
+            <span className="text-stone-500">마지막 읽은 곳</span>
+            {book.currentPage ? (
+              <b className="tabular-nums text-ink">
+                {isEbook ? `${book.currentPage}%` : `p.${book.currentPage}`}
+                {!isEbook && total > 0 && <span className="font-normal text-stone-500"> / {total}</span>}
+              </b>
+            ) : (
+              <b className="text-ink">처음부터</b>
+            )}
+            {total > 0 && book.currentPage ? (
+              <span className="text-[12px] text-stone-500">· {Math.min(100, Math.round((book.currentPage / total) * 100))}%</span>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap justify-center gap-2">

@@ -368,7 +368,14 @@ export default function WishPage() {
                         </button>
                       ) : null}
                     </th>
-                    <td className="px-0 py-2 text-[12px] font-semibold tabular-nums text-stone-700">{c.total}</td>
+                    {/* 보유 0권(도서관에 없음)은 빨간 글씨 */}
+                    <td
+                      className={`px-0 py-2 text-[12px] tabular-nums ${
+                        c.total === "0" ? "font-extrabold text-red-600" : "font-semibold text-stone-700"
+                      }`}
+                    >
+                      {c.total}
+                    </td>
                     <td className="px-0 py-2">
                       <span
                         className={`inline-flex min-w-[22px] justify-center rounded-md px-1 py-0.5 text-[12px] font-bold tabular-nums ${

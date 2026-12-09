@@ -17,6 +17,19 @@ interface WishAddSheetProps {
 export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
   const addBook = useLibraryStore((s) => s.addBook);
   const updateBook = useLibraryStore((s) => s.updateBook);
+  const books = useLibraryStore((s) => s.books);
+  const [dupMsg, setDupMsg] = useState<string | null>(null);
+
+  /** 같은 책이 이미 있으면 그 책 (제목이 같거나 ISBN 이 같으면) */
+  function findDup(t: string, isbn?: string): Book | undefined {
+    const key = normTitle(cleanTitle(t));
+    return books.find((b) => (isbn && b.isbn && b.isbn === isbn) || normTitle(cleanTitle(b.title)) === key);
+  }
+  function dupText(b: Book): string {
+    return b.status === "읽고싶음"
+      ? `“${cleanTitle(b.title)}”은(는) 이미 추가된 책입니다.`
+      : `“${cleanTitle(b.title)}”은(는) 이미 서재에 있는 책입니다 (${b.status === "읽는중" ? "읽는 중" : "완독"}).`;
+  }
   const [title, setTitle] = useState("");
   const [phase, setPhase] = useState<"input" | "searching" | "pick">("input");
   const [results, setResults] = useState<BookSearchResult[]>([]);
@@ -27,6 +40,13 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
   }, []);
 
   function save(base: { title: string }, match?: BookSearchResult, pending = false) {
+    // 중복 등록 막기
+    const dup = findDup(base.title, match?.isbn);
+    if (dup) {
+      setDupMsg(dupText(dup));
+      setPhase("input");
+      return;
+    }
     const book = addBook({ title: cleanTitle(base.title), author: "", status: "읽고싶음", tags: [], enrichPending: pending });
     if (match) updateBook(book.id, { ...fillFrom({ ...book } as Book, match), metaChecked: false });
     onSaved?.(base.title);
@@ -36,6 +56,11 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
   async function submit() {
     const t = title.trim();
     if (!t) return;
+    const dup = findDup(t);
+    if (dup) {
+      setDupMsg(dupText(dup));
+      return;
+    }
     setPhase("searching");
     let found: BookSearchResult[];
     try {
@@ -89,6 +114,7 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
+              setDupMsg(null);
               if (phase === "pick") setPhase("input");
             }}
             placeholder="책 제목"
@@ -104,6 +130,12 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
             {phase === "searching" ? "찾는 중…" : "저장"}
           </button>
         </form>
+
+        {dupMsg && (
+          <p role="alert" className="mt-3 flex-none rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900">
+            {dupMsg}
+          </p>
+        )}
 
         {phase === "pick" && (
           <div className="mt-4 flex min-h-0 flex-col">

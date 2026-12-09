@@ -246,51 +246,58 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
             />
           </div>
         </div>
-        <div>
-          <label className="block text-xs font-medium text-stone-600">
-            {bookType === "전자책" ? "전체 페이지 (종이책 기준)" : "페이지 수"}
-          </label>
-          <input
-            type="number"
-            min={0}
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-            value={pageCount}
-            onChange={(e) => setPageCount(e.target.value)}
-          />
-          {bookType === "전자책" && (
-            <p className="mt-1 text-[11px] text-stone-400">
-              📱 전자책은 진도를 %로 기록하고, 이 페이지 수로 환산해 보여드려요.
-            </p>
-          )}
+        {/* 페이지 수 · 출판사 한 줄 */}
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-stone-600">
+              {bookType === "전자책" ? "전체 페이지(종이책)" : "페이지 수"}
+            </label>
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              value={pageCount}
+              onChange={(e) => setPageCount(e.target.value)}
+            />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-stone-600">출판사</label>
+            <input
+              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              value={publisher}
+              onChange={(e) => setPublisher(e.target.value)}
+            />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-medium text-stone-600">출판사</label>
-          <input
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-            value={publisher}
-            onChange={(e) => setPublisher(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-stone-600">ISBN</label>
-          <input
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-            value={isbn}
-            onChange={(e) => setIsbn(e.target.value)}
-            placeholder="검색 시 자동 입력"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-stone-600">상태</label>
-          <select
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as BookStatus)}
-          >
-            <option value="읽고싶음">읽고 싶음</option>
-            <option value="읽는중">읽는 중</option>
-            <option value="완독">완독</option>
-          </select>
+        {bookType === "전자책" && (
+          <p className="-mt-1 text-[11px] text-stone-400">
+            📱 전자책은 진도를 %로 기록하고, 이 페이지 수로 환산해 보여드려요.
+          </p>
+        )}
+        {/* ISBN · 상태 한 줄 */}
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-stone-600">ISBN</label>
+            <input
+              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              value={isbn}
+              onChange={(e) => setIsbn(e.target.value)}
+              placeholder="검색 시 자동 입력"
+            />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-stone-600">상태</label>
+            <select
+              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as BookStatus)}
+            >
+              <option value="읽고싶음">읽고 싶음</option>
+              <option value="읽는중">읽는 중</option>
+              <option value="완독">완독</option>
+            </select>
+          </div>
         </div>
         <div>
           <label className="block text-xs font-medium text-stone-600">태그 (쉼표로 구분)</label>

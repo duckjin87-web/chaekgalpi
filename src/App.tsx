@@ -7,6 +7,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import DataGuard from "./components/DataGuard";
 import BottomTabBar from "./components/common/BottomTabBar";
 import ReadingTimer from "./components/timer/ReadingTimer";
+import ExitGuard from "./components/common/ExitGuard";
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
       </Routes>
       <BottomTabBar />
       <ReadingTimer />
+      <ExitGuard />
       <DataGuard />
     </ErrorBoundary>
   );

@@ -18,6 +18,7 @@ import WishAddSheet from "../components/wish/WishAddSheet";
 export default function WishPage() {
   const allBooks = useLibraryStore((s) => s.books);
   const updateBook = useLibraryStore((s) => s.updateBook);
+  const removeBook = useLibraryStore((s) => s.removeBook);
   const books = useMemo(
     () =>
       allBooks
@@ -157,6 +158,21 @@ export default function WishPage() {
     setPicking(null);
   }
 
+  /** 체크한 책을 읽고 싶은 목록(서재)에서 지운다 */
+  function deletePicked() {
+    if (!picked.length) {
+      flash("지울 책을 왼쪽 체크박스로 먼저 골라 주세요");
+      return;
+    }
+    const names = picked.map((b) => `· ${cleanTitle(b.title)}`).join("\n");
+    if (!window.confirm(`읽고 싶은 책 ${picked.length}권을 삭제할까요?\n\n${names}`)) return;
+    for (const b of picked) removeBook(b.id);
+    const next = new Set([...selected].filter((id) => !picked.some((b) => b.id === id)));
+    saveSelected(next);
+    setSelected(next);
+    flash(`${picked.length}권을 삭제했어요`);
+  }
+
   const lastAt = Math.max(0, ...books.map((b) => statuses[b.id]?.at ?? 0));
 
   return (
@@ -166,13 +182,28 @@ export default function WishPage() {
           <span className="text-[13px] font-semibold text-stone-500">국립세종도서관 기준</span>
           <h1 className="font-serif text-[30px] font-extrabold leading-tight tracking-tight text-ink">읽고 싶은 책</h1>
         </div>
-        <button
-          onClick={() => setAdding(true)}
-          aria-label="읽고 싶은 책 담기"
-          className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-2xl leading-none text-white shadow"
-        >
-          +
-        </button>
+        <div className="mb-1 flex items-center gap-2">
+          {/* 체크한 책 삭제 */}
+          <button
+            onClick={deletePicked}
+            aria-label="체크한 책 삭제"
+            className={`flex h-11 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold shadow ${
+              picked.length ? "bg-red-600 text-white" : "bg-white text-stone-500"
+            }`}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            </svg>
+            삭제{picked.length ? ` ${picked.length}` : ""}
+          </button>
+          <button
+            onClick={() => setAdding(true)}
+            aria-label="읽고 싶은 책 담기"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-2xl leading-none text-white shadow"
+          >
+            +
+          </button>
+        </div>
       </header>
 
       <div className="mb-2 flex items-center justify-between px-1 text-xs text-stone-500">

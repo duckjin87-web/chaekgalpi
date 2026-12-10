@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { elapsedMs, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
-import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration } from "../../lib/readingTime";
+import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration, fmtSpeed } from "../../lib/readingTime";
 import MindMapEditor from "../mindmap/MindMapEditor";
 import PageWheel from "./PageWheel";
 
@@ -409,6 +409,32 @@ export default function ReadingTimer() {
                 이번에 {isEbook ? `${page - (book.currentPage ?? 0)}%` : `${page - (book.currentPage ?? 0)}쪽`} 읽음
               </span>
             )}
+            {/* 이번 속도와 남은 분량 예상 */}
+            {(() => {
+              const delta = page - (book.currentPage ?? 0);
+              const mins = ms / 60000;
+              if (delta <= 0 || mins < 1) return null;
+              const speed = delta / mins;
+              const unit = isEbook ? "%" : "쪽";
+              const left = total > 0 ? Math.max(0, total - page) : 0;
+              return (
+                <div className="rounded-xl bg-emerald-600/10 px-3 py-2 text-center text-[13px] text-stone-700">
+                  이번 속도 <b className="text-ink">{fmtSpeed(speed, unit)}</b>
+                  {left > 0 ? (
+                    <>
+                      <br />
+                      이 속도면 남은 {left}
+                      {unit}는 <b className="text-ink">약 {fmtDuration((left / speed) * 60)}</b>
+                    </>
+                  ) : total > 0 ? (
+                    <>
+                      <br />
+                      <b className="text-ink">다 읽었어요! 🎉</b>
+                    </>
+                  ) : null}
+                </div>
+              );
+            })()}
           </div>
           <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
             <span className="text-[13px] font-semibold text-stone-600">한 줄 메모 (선택)</span>

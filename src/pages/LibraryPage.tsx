@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLibraryStore } from "../store/useLibraryStore";
 import type { Book, BookStatus } from "../types";
-import BookCard from "../components/library/BookCard";
 import AddBookModal from "../components/library/AddBookModal";
 import LibraryToolbar from "../components/library/LibraryToolbar";
 import ThreeTierShelf from "../components/library/ThreeTierShelf";
 import JournalSummary from "../components/library/JournalSummary";
+import ReadingNowCard from "../components/library/ReadingNowCard";
 import TLink from "../components/common/TLink";
 
 const DATE_FILTER_THRESHOLD = 8;
@@ -135,9 +135,9 @@ export default function LibraryPage() {
             <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중</p>
             <span className="text-[12px] text-stone-500">{readingBooks.length}권 · ▶ 눌러 바로 읽기</span>
           </div>
-          <div className="stagger flex gap-2 overflow-x-auto pb-3">
+          <div className="stagger -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-3 pt-1">
             {readingBooks.map((book) => (
-              <BookCard key={book.id} book={book} />
+              <ReadingNowCard key={book.id} book={book} />
             ))}
           </div>
         </div>

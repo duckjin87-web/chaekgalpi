@@ -145,3 +145,37 @@ export function sessionStats(books: Book[]): SessionStat[] {
 export function sumStats(list: SessionStat[]): { sec: number; pages: number } {
   return list.reduce((a, s) => ({ sec: a.sec + s.sec, pages: a.pages + s.pages }), { sec: 0, pages: 0 });
 }
+
+/** 분당 쪽수 → "분당 1.2쪽" (1 미만이면 "1쪽에 약 1분 40초") */
+export function fmtSpeed(pagesPerMin: number, unit = "쪽"): string {
+  if (!(pagesPerMin > 0)) return "–";
+  if (pagesPerMin >= 1) return `분당 ${pagesPerMin >= 10 ? Math.round(pagesPerMin) : pagesPerMin.toFixed(1)}${unit}`;
+  const secPer = Math.round(60 / pagesPerMin);
+  const m = Math.floor(secPer / 60);
+  const s = secPer % 60;
+  return `1${unit}에 약 ${m ? `${m}분` : ""}${s ? ` ${s}초` : ""}`.replace("약  ", "약 ").trim();
+}
+
+/** 남은 분량 · 예상 시간 · 속도 (책 카드 · 기록 카드 공용) */
+export function remainingInfo(book: Book): {
+  total: number;
+  current: number;
+  left: number;
+  unit: string;
+  pagesPerMin: number | null;
+  etaSec: number | null;
+} {
+  const isEbook = book.bookType === "전자책";
+  const total = isEbook ? 100 : book.pageCount ?? 0;
+  const current = Math.min(total || Infinity, book.currentPage ?? 0);
+  const left = total > 0 ? Math.max(0, total - current) : 0;
+  const st = bookTimeStats(book);
+  return {
+    total,
+    current,
+    left,
+    unit: isEbook ? "%" : "쪽",
+    pagesPerMin: st.perHour ? st.perHour / 60 : null,
+    etaSec: st.etaSec,
+  };
+}

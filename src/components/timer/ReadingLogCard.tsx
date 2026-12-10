@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Book } from "../../types";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
-import { bookTimeStats, fmtDuration } from "../../lib/readingTime";
+import { bookTimeStats, fmtDuration, fmtSpeed, remainingInfo } from "../../lib/readingTime";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -15,6 +15,7 @@ export default function ReadingLogCard({ book }: { book: Book }) {
   const [histOpen, setHistOpen] = useState(false);
 
   const stats = bookTimeStats(book);
+  const rem = remainingInfo(book);
   const isEbook = book.bookType === "전자책";
   const list = [...(book.sessions ?? [])].reverse();
   const shown = all ? list : list.slice(0, 5);
@@ -48,14 +49,16 @@ export default function ReadingLogCard({ book }: { book: Book }) {
             <div className="text-[11px] text-stone-500">총 독서 시간</div>
           </div>
           <div>
-            <div className="text-[17px] font-bold text-ink">
-              {stats.perHour ? `${Math.round(stats.perHour)}${isEbook ? "%" : "쪽"}` : "–"}
+            <div className="text-[15px] font-bold leading-[1.45] text-ink">
+              {stats.perHour ? fmtSpeed(stats.perHour / 60, isEbook ? "%" : "쪽") : "–"}
             </div>
-            <div className="text-[11px] text-stone-500">시간당</div>
+            <div className="text-[11px] text-stone-500">읽는 속도</div>
           </div>
           <div>
             <div className="text-[17px] font-bold text-ink">{stats.etaSec ? fmtDuration(stats.etaSec) : "–"}</div>
-            <div className="text-[11px] text-stone-500">완독까지 예상</div>
+            <div className="text-[11px] text-stone-500">
+              {rem.left > 0 && rem.total > 0 ? `남은 ${rem.left}${rem.unit}` : "완독까지 예상"}
+            </div>
           </div>
         </div>
       )}

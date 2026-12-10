@@ -27,7 +27,8 @@ export default function PageWheel({ value, max, onChange, unit = "" }: Props) {
     const el = ref.current;
     if (!el) return;
     const v = Math.max(0, Math.min(max, Math.round(el.scrollTop / ITEM)));
-    if (v !== value) {
+    if (v !== valueRef.current) {
+      valueRef.current = v;
       onChange(v);
       navigator.vibrate?.(5);
     }
@@ -37,10 +38,14 @@ export default function PageWheel({ value, max, onChange, unit = "" }: Props) {
     }, 120);
   }
 
+  // 버튼으로 옮길 때는 바로 이동 (부드러운 스크롤 중간값이 끼어들지 않게)
+  const valueRef = useRef(value);
+  valueRef.current = value;
   function jump(d: number) {
-    const v = Math.max(0, Math.min(max, value + d));
+    const v = Math.max(0, Math.min(max, valueRef.current + d));
+    valueRef.current = v;
     onChange(v);
-    ref.current?.scrollTo({ top: v * ITEM, behavior: "smooth" });
+    if (ref.current) ref.current.scrollTop = v * ITEM;
   }
 
   // 화면에 보이는 근처만 그려서 수천 쪽이어도 가볍게

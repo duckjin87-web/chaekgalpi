@@ -8,8 +8,9 @@ import { useLocation } from "react-router-dom";
  * 방법: 서재 화면 위에 같은 주소의 '보호' 기록을 하나 쌓아 둔다.
  * 뒤로가기 → 보호 기록이 빠지며 안내 표시(아직 앱 안). 그 2초 안에 또 누르면 돌아갈 곳이 없어 앱이 닫힌다.
  *
- * 주의: 안드로이드 크롬은 사용자가 화면을 만지기 전에 쌓은 기록을 뒤로가기에서 건너뛴다.
- * 그래서 보호 기록은 '화면을 터치(또는 키 입력)한 순간'에 쌓는다.
+ * 주의: 안드로이드 크롬은 '사용자 동작'이 인정되기 전에 쌓은 기록을 뒤로가기에서 건너뛴다.
+ * 터치는 손가락을 '뗄 때'(touchend/click) 비로소 사용자 동작으로 인정되므로,
+ * 보호 기록은 터치를 뗀 뒤 · 클릭 · 키 입력 순간에 쌓는다. (pointerdown 은 터치에서 인정되지 않음)
  */
 export default function ExitGuard() {
   const { pathname } = useLocation();
@@ -25,8 +26,8 @@ export default function ExitGuard() {
     };
     // 사용자의 손길이 있을 때 보호 기록을 쌓는다
     const onUser = () => arm();
-    window.addEventListener("pointerdown", onUser, true);
-    window.addEventListener("keydown", onUser, true);
+    const EVENTS = ["touchend", "click", "keydown", "mouseup"] as const;
+    for (const ev of EVENTS) window.addEventListener(ev, onUser, true);
 
     let timer: number | undefined;
     const onPop = () => {
@@ -42,8 +43,7 @@ export default function ExitGuard() {
     };
     window.addEventListener("popstate", onPop);
     return () => {
-      window.removeEventListener("pointerdown", onUser, true);
-      window.removeEventListener("keydown", onUser, true);
+      for (const ev of EVENTS) window.removeEventListener(ev, onUser, true);
       window.removeEventListener("popstate", onPop);
       window.clearTimeout(timer);
     };

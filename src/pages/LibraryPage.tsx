@@ -9,7 +9,6 @@ import JournalSummary from "../components/library/JournalSummary";
 import ReadingNowCard from "../components/library/ReadingNowCard";
 import TLink from "../components/common/TLink";
 
-const DATE_FILTER_THRESHOLD = 8;
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
 
 function readDate(book: Book): Date {
@@ -21,8 +20,6 @@ export default function LibraryPage() {
   const addBook = useLibraryStore((s) => s.addBook);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<BookStatus | "전체">("전체");
-  const [yearFilter, setYearFilter] = useState<number | "전체">("전체");
-  const [monthFilter, setMonthFilter] = useState<number | "전체">("전체");
   const [showAddModal, setShowAddModal] = useState(false);
 
   // 하단 탭 바의 '책 추가'로 들어오면 추가 창을 연다
@@ -83,19 +80,8 @@ export default function LibraryPage() {
     .filter((b) => b.status === "읽고싶음")
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const years = useMemo(() => {
-    const set = new Set(finishedBooks.map((b) => readDate(b).getFullYear()));
-    return Array.from(set).sort((a, b) => b - a);
-  }, [finishedBooks]);
-
-  const dateFilteredFinishedBooks = useMemo(() => {
-    return finishedBooks.filter((b) => {
-      const d = readDate(b);
-      const matchesYear = yearFilter === "전체" || d.getFullYear() === yearFilter;
-      const matchesMonth = monthFilter === "전체" || d.getMonth() + 1 === monthFilter;
-      return matchesYear && matchesMonth;
-    });
-  }, [finishedBooks, yearFilter, monthFilter]);
+  // 연도 · 월 필터는 통계 메뉴에서 보므로 서재에서는 뺐다
+  const dateFilteredFinishedBooks = finishedBooks;
 
   const now = Date.now();
   const recentFinished = dateFilteredFinishedBooks.filter(
@@ -104,8 +90,6 @@ export default function LibraryPage() {
   const olderFinished = dateFilteredFinishedBooks.filter(
     (b) => now - readDate(b).getTime() > SIX_MONTHS_MS
   );
-
-  const showDateFilters = finishedBooks.length > DATE_FILTER_THRESHOLD;
 
   return (
     <div className="paper-texture min-h-screen px-5 pb-24 pt-4">
@@ -121,11 +105,6 @@ export default function LibraryPage() {
         onSearchChange={setSearch}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
-        years={showDateFilters ? years : undefined}
-        yearFilter={yearFilter}
-        onYearFilterChange={setYearFilter}
-        monthFilter={monthFilter}
-        onMonthFilterChange={setMonthFilter}
       />
 
       {/* 읽는 중 (카드 = 표지 + 상태) */}

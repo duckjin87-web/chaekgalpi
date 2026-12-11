@@ -1,5 +1,5 @@
 // 책갈피 서비스워커 — 설치형(PWA) 지원 + 앱셸 오프라인 캐시(네트워크 우선)
-const CACHE = "chaekgalpi-v83";
+const CACHE = "chaekgalpi-v84";
 // 책등 이미지 전용 — 바뀌지 않는 자료라 앱 업데이트 때도 지우지 않는다
 const SPINE_CACHE = "chaekgalpi-spines-v1";
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest"];

@@ -73,8 +73,8 @@ function keepsSize(n: { type?: string; data: MindMapNodeData }): boolean {
   return n.type === "memo" || !!n.data.manualSize;
 }
 /** 높이도 저장하는 노드 — 메모만. 일반 노드는 폭만 정하고 높이는 글에 맞춘다 */
-function keepsHeight(n: { type?: string }): boolean {
-  return n.type === "memo";
+function keepsHeight(n: { type?: string; data: MindMapNodeData }): boolean {
+  return n.type === "memo" || !!n.data.manualHeight;
 }
 
 function randomFrom(arr: string[]): string {
@@ -749,16 +749,16 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
     addStandalone("bookmark", screenToFlowPosition({ x: event.clientX, y: event.clientY }));
   }
 
-  /** 폭 정하기: 숫자면 그 폭(높이는 글에 맞춤), undefined 면 글에 맞춰 자동 */
-  function setNodeWidth(id: string, width?: number) {
+  /** 크기 정하기: 숫자면 그 크기, undefined 면 그 방향은 글에 맞춰 자동 */
+  function setNodeSize(id: string, width?: number, height?: number) {
     setNodes((nds) =>
       nds.map((n) =>
         n.id === id
           ? {
               ...n,
               width: width === undefined ? undefined : Math.round(width),
-              height: undefined,
-              data: { ...n.data, manualSize: width !== undefined },
+              height: height === undefined ? undefined : Math.round(height),
+              data: { ...n.data, manualSize: width !== undefined, manualHeight: height !== undefined },
             }
           : n
       )
@@ -977,7 +977,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
 
   const actions: MindMapActions = {
     updateNodeData,
-    setNodeWidth,
+    setNodeSize,
     saveUndo: () => pushHistory(snapshotNow()),
     startEdit,
     editingId,
@@ -1190,7 +1190,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
               setNodes((nds) =>
                 nds.map((n) =>
                   n.id === selectedNode.id
-                    ? { ...n, width: undefined, height: undefined, data: { ...n.data, manualSize: false } }
+                    ? { ...n, width: undefined, height: undefined, data: { ...n.data, manualSize: false, manualHeight: false } }
                     : n
                 )
               );

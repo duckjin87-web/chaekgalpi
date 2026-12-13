@@ -106,6 +106,8 @@ export interface MindMapNodeData extends Record<string, unknown> {
   prevColor?: string;
   /** 크기를 손으로 조절했는지 — 아니면 글에 맞춰 자동으로 커진다 */
   manualSize?: boolean;
+  /** 높이도 손으로 정했는지 (일반 노드) */
+  manualHeight?: boolean;
 }
 
 export interface MindMapNode {

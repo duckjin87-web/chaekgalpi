@@ -419,15 +419,10 @@ export default function BookDetailPage() {
               </div>
             </div>
 
-            {/* 독서 진행률 */}
-            {total > 0 && (
-              <div className="rounded-xl paper-card border border-stone-200/60 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-stone-500">독서 진행률</span>
-                  {days !== null && (
-                    <span className="text-xs font-semibold text-amber-600">{days}일째</span>
-                  )}
-                </div>
+            {/* 독서 기록 — 진행률 · 쪽수 입력 · 시간 · 속도 · 남은 분량 · 히스토리를 한 카드에 */}
+            <ReadingLogCard book={book} days={days}>
+              {total > 0 && (
+                <>
                 <div className="mt-2 flex items-center gap-3">
                   <div className="progress-track h-2.5 w-full overflow-hidden rounded-full bg-stone-100">
                     <div
@@ -506,11 +501,9 @@ export default function BookDetailPage() {
                     를 입력하면 %를 페이지로 환산해 보여드려요.
                   </p>
                 )}
-              </div>
-            )}
-
-            {/* 독서 타이머 · 기록 히스토리 */}
-            <ReadingLogCard book={book} />
+                </>
+              )}
+            </ReadingLogCard>
 
             {/* 책 소개 — 기본은 접힘 */}
             {book.description && (

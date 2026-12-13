@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Book } from "../../types";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
@@ -6,8 +6,8 @@ import { bookTimeStats, fmtDuration, fmtSpeed, remainingInfo } from "../../lib/r
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** 책 상세: 읽기 시작 버튼 + 누적 독서 시간 + 기록 히스토리 */
-export default function ReadingLogCard({ book }: { book: Book }) {
+/** 책 상세 '독서 기록': 진행률(children) · 시간 · 속도 · 남은 분량 · 읽기 시작 · 히스토리를 한 카드에 */
+export default function ReadingLogCard({ book, days, children }: { book: Book; days?: number | null; children?: ReactNode }) {
   const active = useTimerStore((s) => s.active);
   const removeSession = useLibraryStore((s) => s.removeSession);
   const [all, setAll] = useState(false);
@@ -29,8 +29,35 @@ export default function ReadingLogCard({ book }: { book: Book }) {
     <div className="paper-card rounded-xl border border-stone-200/60 p-4">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-stone-500">독서 기록</span>
-        {stats.count > 0 && <span className="text-xs text-stone-500">{stats.count}회</span>}
+        <span className="text-xs text-stone-500">
+          {days != null && <b className="font-semibold text-amber-600">{days}일째</b>}
+          {stats.count > 0 && ` · ${stats.count}회`}
+        </span>
       </div>
+
+      {/* 진행률 · 지금 쪽수 */}
+      {children}
+
+      {/* 한눈에: 독서 시간 · 속도 · 남은 쪽수 · 남은 시간 */}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {[
+          { label: "총 독서 시간", value: stats.totalSec > 0 ? fmtDuration(stats.totalSec) : "–" },
+          { label: "읽는 속도", value: stats.perHour ? fmtSpeed(stats.perHour / 60, isEbook ? "%" : "쪽") : "–" },
+          {
+            label: isEbook ? "남은 진도" : "남은 쪽수",
+            value: rem.total > 0 ? (rem.left > 0 ? `${rem.left}${rem.unit}` : "다 읽음") : "–",
+          },
+          { label: "완독까지", value: stats.etaSec ? `약 ${fmtDuration(stats.etaSec)}` : rem.total > 0 && rem.left === 0 ? "완료" : "–" },
+        ].map((x) => (
+          <div key={x.label} className="rounded-xl bg-stone-900/[0.04] px-3 py-2">
+            <div className="text-[11px] text-stone-500">{x.label}</div>
+            <div className="text-[15px] font-bold leading-snug text-ink">{x.value}</div>
+          </div>
+        ))}
+      </div>
+      {!stats.perHour && (
+        <p className="mt-1.5 text-[11px] text-stone-400">타이머로 5분 이상 읽으면 속도와 완독까지 남은 시간을 계산해요.</p>
+      )}
 
       <button
         onClick={onStart}
@@ -41,27 +68,6 @@ export default function ReadingLogCard({ book }: { book: Book }) {
         </svg>
         {mine ? "진행 중인 타이머 열기" : "읽기 시작"}
       </button>
-
-      {stats.totalSec > 0 && (
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <div>
-            <div className="text-[17px] font-bold text-ink">{fmtDuration(stats.totalSec)}</div>
-            <div className="text-[11px] text-stone-500">총 독서 시간</div>
-          </div>
-          <div>
-            <div className="text-[15px] font-bold leading-[1.45] text-ink">
-              {stats.perHour ? fmtSpeed(stats.perHour / 60, isEbook ? "%" : "쪽") : "–"}
-            </div>
-            <div className="text-[11px] text-stone-500">읽는 속도</div>
-          </div>
-          <div>
-            <div className="text-[17px] font-bold text-ink">{stats.etaSec ? fmtDuration(stats.etaSec) : "–"}</div>
-            <div className="text-[11px] text-stone-500">
-              {rem.left > 0 && rem.total > 0 ? `남은 ${rem.left}${rem.unit}` : "완독까지 예상"}
-            </div>
-          </div>
-        </div>
-      )}
 
       {list.length > 0 && (
         <button

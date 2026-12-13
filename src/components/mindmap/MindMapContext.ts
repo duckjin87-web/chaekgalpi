@@ -3,8 +3,8 @@ import type { MindMapNodeData } from "../../types";
 
 export interface MindMapActions {
   updateNodeData: (id: string, patch: Partial<MindMapNodeData>) => void;
-  /** 노드 폭 정하기 — undefined 면 글에 맞춰 자동 */
-  setNodeWidth: (id: string, width?: number) => void;
+  /** 노드 크기 정하기 — undefined 면 그 방향은 글에 맞춰 자동 */
+  setNodeSize: (id: string, width?: number, height?: number) => void;
   /** 되돌리기 지점 저장 (크기 조절 시작 등) */
   saveUndo: () => void;
   /** 가지 접기/펼치기 */

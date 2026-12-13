@@ -15,34 +15,44 @@ const handleClass =
 export default function BookmarkNode({ id, data, selected }: NodeProps<BookmarkFlowNode>) {
   const level = data.level ?? "medium";
   const style = nodeLevelStyle[level];
-  const { toggleCollapse, foldInfo, startEdit, editingId, editingText, nodeShapeClass, setNodeWidth, saveUndo } =
+  const { toggleCollapse, foldInfo, startEdit, editingId, editingText, nodeShapeClass, setNodeSize, saveUndo } =
     useMindMapActions();
 
   /**
-   * 손을 떼면 폭을 글에 맞게 다듬는다.
-   * - 글이 한 줄로 다 들어가고도 남을 만큼 넓으면 → 자동(글 크기에 맞춤)으로 되돌림
-   * - 가장 긴 낱말도 안 들어갈 만큼 좁으면 → 그 낱말이 들어가는 폭으로
-   * - 그 사이면 사용자가 정한 폭 그대로 (높이는 언제나 글에 맞춤)
+   * 손을 떼면 크기를 글에 맞게 다듬는다. (처음 크기는 언제나 글에 딱 맞음)
+   * 폭: 글이 한 줄로 다 들어가고도 남으면 → 자동 / 가장 긴 낱말도 안 들어가면 → 그 낱말 폭 / 그 사이면 그대로
+   * 높이: 글이 다 안 보일 만큼 낮으면 → 글에 맞춤(자동) / 더 높게 키웠으면 → 그 높이 그대로(자유롭게)
    */
-  function settleWidth(width: number) {
+  function settleSize(width: number, height: number) {
     const box = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .mm-node`);
     const p = box?.querySelector<HTMLElement>("p");
-    if (!box || !p) return setNodeWidth(id, width);
+    if (!box || !p) return setNodeSize(id, width, height);
     const chrome = box.offsetWidth - p.offsetWidth; // 안쪽 여백 + 테두리
-    const prev = [p.style.width, p.style.overflowWrap];
+    const saved = [p.style.width, p.style.overflowWrap, box.style.width, box.style.height, box.style.maxWidth];
     p.style.width = "max-content";
     const natural = p.offsetWidth;
-    // 낱말을 쪼개지 않았을 때의 최소 폭 = 가장 긴 낱말 (너무 긴 낱말은 노드 최대 폭까지만)
     p.style.overflowWrap = "normal";
     p.style.width = "min-content";
     const longestWord = Math.min(p.offsetWidth, nodeMaxWidth[level]);
-    [p.style.width, p.style.overflowWrap] = prev;
+    p.style.width = saved[0];
+    p.style.overflowWrap = saved[1];
     const content = width - chrome;
     const minContent = Math.max(longestWord, data.photoUrl ? 96 : 0);
-    if (content >= natural - 1) setNodeWidth(id, undefined);
-    else if (content < minContent) setNodeWidth(id, minContent + chrome);
-    else setNodeWidth(id, width);
+    let w: number | undefined =
+      content >= natural - 1 ? undefined : content < minContent ? minContent + chrome : width;
+    // 정한 폭에서 글이 차지하는 높이
+    box.style.maxWidth = "none";
+    box.style.width = w === undefined ? "max-content" : `${w}px`;
+    if (w === undefined) box.style.maxWidth = `${nodeMaxWidth[level]}px`;
+    box.style.height = "auto";
+    const needH = box.offsetHeight;
+    const autoW = box.offsetWidth;
+    [, , box.style.width, box.style.height, box.style.maxWidth] = saved;
+    const h = height > needH + 6 ? height : undefined;
+    if (h !== undefined && w === undefined) w = autoW; // 높이를 정했으면 폭도 고정
+    setNodeSize(id, w, h);
   }
+
   const fold = foldInfo(id);
   const editing = editingId === id;
   const text = editing ? editingText : data.text;
@@ -51,6 +61,7 @@ export default function BookmarkNode({ id, data, selected }: NodeProps<BookmarkF
     <div
       className={`mm-node relative text-stone-800 shadow-md transition-shadow ${
         data.manualSize ? "w-full" : ""
+      } ${data.manualHeight ? "flex h-full flex-col justify-center" : ""
       } ${nodeShapeClass} ${
         selected ? "shadow-lg" : ""
       } ${editing ? "mm-node-editing" : ""}`}
@@ -77,25 +88,27 @@ export default function BookmarkNode({ id, data, selected }: NodeProps<BookmarkF
         startEdit(id);
       }}
     >
-      {/* 폭만 조절 — 양쪽 아래 모서리 손잡이. 높이는 글에 맞춰 저절로 */}
+      {/* 크기 조절 — 아래 양쪽 모서리 손잡이로 가로 · 세로 자유롭게. 놓으면 글에 맞게 보정 */}
       {selected && !editing &&
         (["bottom-left", "bottom-right"] as const).map((pos) => (
           <NodeResizeControl
             key={pos}
             position={pos}
-            resizeDirection="horizontal"
             minWidth={44}
+            minHeight={28}
             className="mm-width-grip"
-            style={{ background: "transparent", border: 0, width: 26, height: 26 }}
+            style={{ background: "transparent", border: 0, width: 28, height: 28 }}
             onResizeStart={() => saveUndo()}
-            onResizeEnd={(_, p) => settleWidth(p.width)}
+            onResizeEnd={(_, p) => settleSize(p.width, p.height)}
           >
             <span
-              className={`pointer-events-none absolute top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full bg-emerald-600 text-[10px] font-bold leading-none text-white shadow ${
+              className={`pointer-events-none absolute top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full bg-emerald-600 text-white shadow ${
                 pos === "bottom-left" ? "left-0" : "right-0"
               }`}
             >
-              ↔
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                {pos === "bottom-left" ? <path d="M20 4L4 20M4 11v9h9" /> : <path d="M4 4l16 16M20 11v9h-9" />}
+              </svg>
             </span>
           </NodeResizeControl>
         ))}

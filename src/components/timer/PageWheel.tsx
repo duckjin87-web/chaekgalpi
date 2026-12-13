@@ -4,34 +4,32 @@ interface Props {
   value: number;
   max: number;
   onChange: (v: number) => void;
-  /** 큰 숫자 뒤 단위 (쪽 · %) */
-  unit?: string;
-  /** 큰 숫자 아래 작은 줄 — 종이책은 %, 전자책은 쪽 */
-  sub?: (v: number) => string | undefined;
+  /** 원통에 적힐 글 — 예: "80 p (20%)" */
+  label: (v: number) => string;
   /** 원형 진행 표시 (0~100). 없으면 원을 그리지 않음 */
   ringPct?: (v: number) => number | undefined;
   /** 원 가운데 글자 */
   ringLabel?: (v: number) => string;
 }
 
-const ITEM = 56;
-const VISIBLE = 5;
+const ITEM = 36; // 한 칸 높이(px)
+const STEP = 20; // 칸 사이 각도(도)
+const RADIUS = Math.round(ITEM / 2 / Math.tan(((STEP / 2) * Math.PI) / 180)); // 원통 반지름
+const HEIGHT = 196;
 const R = 30;
 const C = 2 * Math.PI * R;
 
 /**
- * 돌려서 맞추는 숫자 휠 — 원통처럼 위아래가 기울어 보이고,
- * 스크롤하는 동안 화면 위치를 그대로 따라 그려서 부드럽게 넘어간다.
+ * 작은 원통(드럼)에 쪽수가 둘러 적혀 있고, 손가락으로 위아래로 밀면 원통이 돌아간다.
+ * 투명한 스크롤 층이 손가락을 받고, 그 위치만큼 원통을 3D 로 회전시켜 그린다.
  */
-export default function PageWheel({ value, max, onChange, unit = "", sub, ringPct, ringLabel }: Props) {
+export default function PageWheel({ value, max, onChange, label, ringPct, ringLabel }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const valueRef = useRef(value);
   const frame = useRef(0);
-  // 버튼으로 굴리는 중이면 목표 칸 — 그 사이 지나가는 값은 확정하지 않는다
+  const settle = useRef<number>();
   const targetRef = useRef<number | null>(null);
-  // 지금 스크롤 위치(소수점 칸 단위) — 기울기 · 투명도 계산용
   const [pos, setPos] = useState(value);
-  const count = Math.max(1, max + 1);
 
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = value * ITEM;
@@ -43,43 +41,48 @@ export default function PageWheel({ value, max, onChange, unit = "", sub, ringPc
     frame.current = requestAnimationFrame(() => {
       const el = ref.current;
       if (!el) return;
-      const p = el.scrollTop / ITEM;
+      const p = Math.max(0, Math.min(max, el.scrollTop / ITEM));
       setPos(p);
       if (targetRef.current !== null) {
         if (Math.abs(p - targetRef.current) < 0.05) targetRef.current = null;
         return;
       }
-      const v = Math.max(0, Math.min(max, Math.round(p)));
+      const v = Math.round(p);
       if (v !== valueRef.current) {
         valueRef.current = v;
         onChange(v);
-        navigator.vibrate?.(4);
+        navigator.vibrate?.(3);
       }
+      // 손을 떼고 멈추면 가장 가까운 칸에 딱 맞춘다
+      window.clearTimeout(settle.current);
+      settle.current = window.setTimeout(() => {
+        if (targetRef.current === null && Math.abs(el.scrollTop - v * ITEM) > 0.5) {
+          el.scrollTo({ top: v * ITEM, behavior: "smooth" });
+        }
+      }, 110);
     });
   }
 
-  // 버튼으로 옮길 때는 부드럽게 굴러가게 (값은 바로 확정)
   function jump(d: number) {
     const v = Math.max(0, Math.min(max, (targetRef.current ?? valueRef.current) + d));
     valueRef.current = v;
     targetRef.current = v;
     onChange(v);
     ref.current?.scrollTo({ top: v * ITEM, behavior: "smooth" });
-    // 혹시 정확히 멈추지 않아도 잠시 뒤에는 다시 손 스크롤을 따른다
     window.setTimeout(() => {
       if (targetRef.current === v) targetRef.current = null;
     }, 900);
   }
 
-  const center = Math.round(pos);
-  const start = Math.max(0, Math.min(center, value) - 12);
-  const end = Math.min(count, Math.max(center, value) + 13);
+  // 앞면에서 보이는 칸만 그린다 (뒤로 돌아간 칸은 생략)
+  const span = Math.floor(80 / STEP);
+  const from = Math.max(0, Math.floor(pos) - span);
+  const to = Math.min(max, Math.ceil(pos) + span);
   const pct = ringPct?.(value);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        {/* 돌아가는 원형 진행 표시 */}
+      <div className="flex items-center gap-4">
         {pct !== undefined && (
           <div className="relative grid h-[76px] w-[76px] flex-none place-items-center" aria-hidden="true">
             <svg width="76" height="76" viewBox="0 0 76 76" className="-rotate-90">
@@ -97,7 +100,6 @@ export default function PageWheel({ value, max, onChange, unit = "", sub, ringPc
                 style={{ transition: "stroke-dashoffset .35s cubic-bezier(.2,.8,.2,1)" }}
               />
             </svg>
-            {/* 넘길 때마다 살짝 도는 점 */}
             <span
               className="absolute inset-0 rounded-full"
               style={{ transform: `rotate(${(Math.min(100, Math.max(0, pct)) / 100) * 360}deg)`, transition: "transform .35s cubic-bezier(.2,.8,.2,1)" }}
@@ -108,57 +110,67 @@ export default function PageWheel({ value, max, onChange, unit = "", sub, ringPc
           </div>
         )}
 
-        {/* 원통 휠 */}
-        <div className="relative flex-1" style={{ height: ITEM * VISIBLE, perspective: 600 }}>
+        {/* 원통 */}
+        <div
+          className="relative flex-1 overflow-hidden rounded-2xl"
+          style={{
+            height: HEIGHT,
+            perspective: 700,
+            background: "linear-gradient(rgba(0,0,0,.10), rgba(0,0,0,0) 30%, rgba(0,0,0,0) 70%, rgba(0,0,0,.10))",
+          }}
+        >
+          {/* 가운데 선택 띠 */}
           <div
-            className="pointer-events-none absolute inset-x-0 rounded-xl bg-emerald-600/10 ring-1 ring-emerald-600/40"
-            style={{ top: ITEM * 2, height: ITEM }}
+            className="pointer-events-none absolute inset-x-2 z-10 rounded-lg border-y-2 border-emerald-600/60 bg-emerald-600/10"
+            style={{ top: HEIGHT / 2 - ITEM / 2, height: ITEM }}
           />
+          <div className="pointer-events-none absolute inset-0" style={{ transformStyle: "preserve-3d" }}>
+            <div
+              className="absolute left-0 right-0"
+              style={{
+                top: HEIGHT / 2,
+                transformStyle: "preserve-3d",
+                transform: `translateZ(${-RADIUS}px) rotateX(${pos * STEP}deg)`,
+              }}
+            >
+              {Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => {
+                const v = from + i;
+                const near = Math.abs(v - pos) < 0.5;
+                return (
+                  <div
+                    key={v}
+                    className="absolute inset-x-0 flex items-center justify-center whitespace-nowrap tabular-nums text-ink"
+                    style={{
+                      height: ITEM,
+                      marginTop: -ITEM / 2,
+                      transform: `rotateX(${-v * STEP}deg) translateZ(${RADIUS}px)`,
+                      backfaceVisibility: "hidden",
+                      fontSize: near ? 20 : 17,
+                      fontWeight: near ? 800 : 500,
+                      opacity: Math.max(0.15, 1 - Math.abs(v - pos) * 0.22),
+                    }}
+                  >
+                    {label(v)}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {/* 손가락을 받는 투명한 스크롤 층 */}
           <div
             ref={ref}
             onScroll={onScroll}
-            // 손으로 잡으면 버튼 굴리기는 멈추고 손가락을 따른다
             onTouchStart={() => (targetRef.current = null)}
             onPointerDown={() => (targetRef.current = null)}
-            className="relative h-full snap-y snap-mandatory overflow-y-scroll overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            style={{
-              paddingBlock: ITEM * 2,
-              maskImage: "linear-gradient(transparent, #000 28%, #000 72%, transparent)",
-              WebkitMaskImage: "linear-gradient(transparent, #000 28%, #000 72%, transparent)",
-            }}
+            className="absolute inset-0 z-20 overflow-y-scroll overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="쪽수 고르기"
-            role="listbox"
+            role="slider"
+            aria-valuemin={0}
+            aria-valuemax={max}
+            aria-valuenow={value}
+            aria-valuetext={label(value)}
           >
-            <div style={{ height: start * ITEM }} />
-            {Array.from({ length: end - start }, (_, i) => {
-              const v = start + i;
-              const d = v - pos; // 가운데에서 얼마나 떨어졌나 (소수)
-              const ad = Math.min(3, Math.abs(d));
-              const s = sub?.(v);
-              const on = v === value;
-              return (
-                <div
-                  key={v}
-                  role="option"
-                  aria-selected={on}
-                  onClick={() => jump(v - valueRef.current)}
-                  className="flex snap-center flex-col items-center justify-center whitespace-nowrap leading-none text-ink"
-                  style={{
-                    height: ITEM,
-                    transform: `rotateX(${-d * 20}deg) scale(${1 - ad * 0.08})`,
-                    opacity: 1 - ad * 0.28,
-                    willChange: "transform",
-                  }}
-                >
-                  <span className="tabular-nums" style={{ fontSize: on ? 26 : 21, fontWeight: on ? 800 : 500 }}>
-                    {v}
-                    {on && unit ? <span className="ml-1 text-[14px] font-semibold text-stone-500">{unit}</span> : null}
-                  </span>
-                  {s && <span className={`mt-1 tabular-nums ${on ? "text-[12px] font-semibold text-emerald-700" : "text-[10px] text-stone-400"}`}>{s}</span>}
-                </div>
-              );
-            })}
-            <div style={{ height: (count - end) * ITEM }} />
+            <div style={{ height: max * ITEM + HEIGHT }} />
           </div>
         </div>
       </div>

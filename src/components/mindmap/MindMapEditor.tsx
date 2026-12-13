@@ -72,6 +72,10 @@ function makeNode(
 function keepsSize(n: { type?: string; data: MindMapNodeData }): boolean {
   return n.type === "memo" || !!n.data.manualSize;
 }
+/** 높이도 저장하는 노드 — 메모만. 일반 노드는 폭만 정하고 높이는 글에 맞춘다 */
+function keepsHeight(n: { type?: string }): boolean {
+  return n.type === "memo";
+}
 
 function randomFrom(arr: string[]): string {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -182,7 +186,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         position: n.position,
         // 일반 노드는 글에 맞춰 자동 크기 — 손으로 조절한 노드와 메모만 저장된 크기를 쓴다
         ...(keepsSize(n) && n.width ? { width: n.width } : {}),
-        ...(keepsSize(n) && n.height ? { height: n.height } : {}),
+        ...(keepsHeight(n) && n.height ? { height: n.height } : {}),
         data: n.data,
       })),
     [mindMap?.id]
@@ -370,7 +374,7 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         type: (n.type ?? "bookmark") as MindNodeKind,
         position: n.position,
         width: keepsSize(n) ? n.width ?? n.measured?.width : undefined,
-        height: keepsSize(n) ? n.height ?? n.measured?.height : undefined,
+        height: keepsHeight(n) ? n.height ?? n.measured?.height : undefined,
         data: n.data,
       })),
       edges: edgesArg.map((e) => ({ id: e.id, source: e.source, target: e.target })),
@@ -745,6 +749,22 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
     addStandalone("bookmark", screenToFlowPosition({ x: event.clientX, y: event.clientY }));
   }
 
+  /** 폭 정하기: 숫자면 그 폭(높이는 글에 맞춤), undefined 면 글에 맞춰 자동 */
+  function setNodeWidth(id: string, width?: number) {
+    setNodes((nds) =>
+      nds.map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              width: width === undefined ? undefined : Math.round(width),
+              height: undefined,
+              data: { ...n.data, manualSize: width !== undefined },
+            }
+          : n
+      )
+    );
+  }
+
   function updateNodeData(id: string, patch: Partial<MindMapNodeData>) {
     if (patch.level) lastLevelRef.current = patch.level;
     if (!pendingEditSnapshotRef.current) pendingEditSnapshotRef.current = snapshotNow();
@@ -957,6 +977,8 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
 
   const actions: MindMapActions = {
     updateNodeData,
+    setNodeWidth,
+    saveUndo: () => pushHistory(snapshotNow()),
     startEdit,
     editingId,
     editingText,

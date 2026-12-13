@@ -5,6 +5,7 @@ import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration, fmtSpeed } from "../../lib/readingTime";
 import MindMapEditor from "../mindmap/MindMapEditor";
 import PageWheel from "./PageWheel";
+import { percentToPage } from "../../lib/progress";
 
 const TAB_ROUTES = ["/", "/wish", "/recover"];
 
@@ -403,6 +404,18 @@ export default function ReadingTimer() {
               max={total > 0 ? total : Math.max(2000, (book.currentPage ?? 0) + 500)}
               onChange={setPage}
               unit={isEbook ? "%" : "쪽"}
+              // 종이책: 쪽수 아래 % / 전자책: % 아래 쪽수(전체 쪽수를 알 때)
+              sub={(v) =>
+                isEbook
+                  ? book.pageCount
+                    ? `p.${percentToPage(v, book.pageCount)}`
+                    : undefined
+                  : total > 0
+                    ? `${Math.round((v / total) * 100)}%`
+                    : undefined
+              }
+              ringPct={(v) => (isEbook ? v : total > 0 ? (v / total) * 100 : undefined)}
+              ringLabel={(v) => (isEbook ? `${v}%` : `${Math.round((v / Math.max(1, total)) * 100)}%`)}
             />
             {page !== (book.currentPage ?? 0) && (
               <span className="text-center text-[12px] font-semibold text-emerald-700">

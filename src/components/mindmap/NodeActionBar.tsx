@@ -11,7 +11,8 @@ interface NodeActionBarProps {
 
 const icon = {
   child: <path d="M5 5v6a3 3 0 0 0 3 3h5M13 10.5l3.5 3.5-3.5 3.5M19 14h0" />,
-  sibling: <path d="M7 5v14M7 12h6M7 19h6M17 9v6M14 12h6" />,
+  // 같은 단계 = 바로 아래에 나란히 하나 더 → 아래 화살표
+  sibling: <path d="M6 4.5h12M12 8v11.5M7 14.5l5 5 5-5" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
   style: (
     <>

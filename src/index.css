@@ -423,3 +423,18 @@ body {
 .wish-grid .freeze-2 { left: 26px; overflow: hidden; }
 .wish-grid thead .freeze-1,
 .wish-grid thead .freeze-2 { z-index: 3; }
+
+/* 목표 달성 잉크 도장 */
+@keyframes gs-stamp { 0% { transform: scale(2.6) rotate(-18deg); opacity: 0 } 55% { transform: scale(.92) rotate(-8deg); opacity: 1 } 70% { transform: scale(1.04) rotate(-8deg) } 100% { transform: scale(1) rotate(-8deg) } }
+@keyframes gs-mini { 0% { transform: scale(2.2) rotate(-25deg); opacity: 0 } 60% { transform: scale(.9) rotate(-10deg); opacity: 1 } 100% { transform: scale(1) rotate(-10deg); opacity: 1 } }
+@keyframes gs-shake { 0%,100% { transform: none } 20% { transform: translate(-5px,3px) } 40% { transform: translate(5px,-2px) } 60% { transform: translate(-3px,2px) } 80% { transform: translate(2px,-1px) } }
+@keyframes gs-ink { 0% { transform: translate(0,0) scale(.4); opacity: 1 } 100% { transform: translate(var(--x),var(--y)) scale(1); opacity: 0 } }
+@keyframes gs-up { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes gs-fade { from { opacity: 0 } to { opacity: 1 } }
+.gs-stamp { animation: gs-stamp .55s cubic-bezier(.3,1.5,.5,1) both }
+.gs-mini { animation: gs-mini .42s cubic-bezier(.3,1.5,.5,1) both }
+.gs-shake { animation: gs-shake .35s .25s both }
+.gs-ink { animation: gs-ink .7s .25s cubic-bezier(.2,.7,.3,1) both }
+.gs-up { animation: gs-up .45s both }
+.gs-fade { animation: gs-fade .25s both }
+@media (prefers-reduced-motion: reduce) { .gs-stamp, .gs-mini, .gs-shake, .gs-ink, .gs-up { animation-duration: .01s } }

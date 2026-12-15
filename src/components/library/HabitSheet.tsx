@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Book } from "../../types";
 import { useLibraryStore } from "../../store/useLibraryStore";
+import { PREVIEW_EVENT } from "../timer/GoalWatcher";
 import {
   DEFAULT_GOAL_MIN,
   addDays,
@@ -144,7 +145,13 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
           <div className="paper-card mt-5 flex items-center gap-3 rounded-xl p-4">
             <div className="flex-1">
               <div className="text-[14px] font-semibold text-ink">하루 독서 목표</div>
-              <div className="text-[12px] text-stone-500">타이머의 ‘하루 목표’ 버튼에도 쓰여요</div>
+              <div className="text-[12px] text-stone-500">채우는 순간 ‘오늘의 독서 완료’ 도장이 찍혀요</div>
+              <button
+                onClick={() => window.dispatchEvent(new Event(PREVIEW_EVENT))}
+                className="mt-1 text-[12px] font-semibold text-red-700 underline"
+              >
+                도장 미리보기
+              </button>
             </div>
             <button onClick={() => setDailyGoal(goal - 5)} className="grid h-9 w-9 place-items-center rounded-full border border-stone-300 text-lg text-stone-600" aria-label="5분 줄이기">
               −

@@ -179,3 +179,29 @@ export function remainingInfo(book: Book): {
     etaSec: st.etaSec,
   };
 }
+
+/**
+ * 하루 목표를 채운 날이 오늘까지 며칠 이어졌는지 (하루라도 못 채우면 1일부터 다시).
+ * todayExtraSec: 아직 저장 안 된 지금 타이머 시간
+ */
+export function goalStreak(
+  days: Map<string, DayInfo>,
+  goalSec: number,
+  todayExtraSec = 0,
+  today = new Date()
+): { streak: number; last7: boolean[]; restarted: boolean } {
+  const ok = (d: Date, extra = 0) => (days.get(dayKey(d))?.sec ?? 0) + extra >= goalSec;
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let streak = 0;
+  for (let d = t0; ok(d, d === t0 ? todayExtraSec : 0); d = addDays(d, -1)) streak += 1;
+  // 최근 7일 (오래된 날 → 오늘)
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(t0, i - 6);
+    return ok(d, i === 6 ? todayExtraSec : 0);
+  });
+  // 예전에 목표를 채운 적이 있는데 어제 끊겨서 오늘 다시 1일째
+  const todayKey = dayKey(t0);
+  const restarted =
+    streak === 1 && [...days.entries()].some(([k, v]) => k !== todayKey && v.sec >= goalSec) && !ok(addDays(t0, -1));
+  return { streak, last7, restarted };
+}

@@ -51,6 +51,8 @@ export async function fetchLibStatus(book: Book): Promise<BookLibStatus> {
   const q = new URLSearchParams({ mode: "status", title: cleanTitle(book.title) });
   // 저자는 검색어가 아니라, 같은 제목의 다른 책을 걸러내는 데만 쓴다
   if (book.author) q.set("author", book.author);
+  // 제목으로 못 찾을 때 ISBN 으로 다시 찾는다
+  if (book.isbn) q.set("isbn", book.isbn);
   const res = await fetch(`/api/library?${q}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();

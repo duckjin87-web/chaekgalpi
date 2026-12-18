@@ -255,12 +255,13 @@ export default function WishPage() {
         </button>
       </div>
 
-      <div className="mb-2 flex items-center gap-2 px-1 text-xs">
-        <span className="whitespace-nowrap font-semibold text-stone-500">조회 조건</span>
+      {/* 조회 조건 + 보기(걸러 보기)를 한 줄에 */}
+      <div className="mb-2 flex items-center gap-1.5 px-1 text-xs">
+        <span className="whitespace-nowrap font-semibold text-stone-500">조회</span>
         <div className="flex rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="조회 조건">
           {(
             [
-              ["all", "전체 상태"],
+              ["all", "전체"],
               ["ebook", "전자책만"],
             ] as const
           ).map(([v, label]) => (
@@ -270,28 +271,24 @@ export default function WishPage() {
               aria-checked={scope === v}
               onClick={() => changeScope(v)}
               disabled={checking.size > 0}
-              className={`h-7 whitespace-nowrap rounded-full px-3 font-semibold ${scope === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
+              className={`h-7 whitespace-nowrap rounded-full px-2.5 font-semibold ${scope === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
             >
               {label}
             </button>
           ))}
         </div>
-        {scope === "ebook" && <span className="whitespace-nowrap text-[11px] text-stone-400">빠름</span>}
-      </div>
-
-      <div className="mb-2 flex items-center gap-2 px-1 text-xs">
-        <span className="whitespace-nowrap font-semibold text-stone-500">보기</span>
+        <span className="ml-auto whitespace-nowrap font-semibold text-stone-500">보기</span>
         {(
           [
-            ["avail", "대여 가능만"],
-            ["ebook", "전자책 있는 책"],
+            ["avail", "대여가능"],
+            ["ebook", "전자책"],
           ] as const
         ).map(([k, label]) => (
           <button
             key={k}
             onClick={() => toggleOnly(k)}
             aria-pressed={only[k]}
-            className={`h-7 whitespace-nowrap rounded-full border px-3 font-semibold ${
+            className={`h-7 whitespace-nowrap rounded-full border px-2.5 font-semibold ${
               only[k] ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-300 bg-white text-stone-600"
             }`}
           >
@@ -299,12 +296,12 @@ export default function WishPage() {
             {label}
           </button>
         ))}
-        {(only.avail || only.ebook) && (
-          <span className="whitespace-nowrap text-[11px] text-stone-500">
-            {rows.length}/{books.length}권
-          </span>
-        )}
       </div>
+      {(only.avail || only.ebook) && rows.length > 0 && (
+        <p className="mb-2 px-1 text-[11px] text-stone-500">
+          {only.avail && only.ebook ? "대여가능 + 전자책 있는" : only.avail ? "대여가능한" : "전자책 있는"} 책 {rows.length}권 / 전체 {books.length}권
+        </p>
+      )}
       {(only.avail || only.ebook) && rows.length === 0 && books.length > 0 && (
         <p className="mb-2 px-1 text-[12px] text-stone-500">
           조건에 맞는 책이 없어요. 아직 조회하지 않은 책은 대여 가능 · 전자책 여부를 몰라서 빠져요 — 먼저 조회해 보세요.

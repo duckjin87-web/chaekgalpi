@@ -261,17 +261,47 @@ function parseNlItems(html: string): NlItem[] {
     .filter((it) => it.name);
 }
 
-/** 제목이 같은 책 전부 — 똑같은 제목, 또는 부제 · 판차만 붙은 책 ("침묵"이 "침묵의 봄"에 걸리지 않게) */
+/**
+ * 제목 비교용 핵심 글자들. 도서관 제목은 모양이 제각각이라 몇 가지로 다듬어 본다.
+ *  - "(옥스브리지의) 철학 수업 : 부제"  → 괄호만 지운 것 "옥스브리지의철학수업" / 괄호 머리말째 지운 것 "철학수업"
+ *  - "눈물을 마시는 새 : … 上,下" · 우리 제목 "눈물을 마시는 새 1" → 권 번호를 뗀 "눈물을마시는새"
+ */
+function stripVolume(s: string): string {
+  return s
+    // 앞에 띄어쓰기나 괄호가 있을 때만 권 번호로 본다 ("1984" 같은 제목은 그대로)
+    .replace(/(?:\s+|\s*[([]\s*)(?:\d{1,2}|[上中下]|[상중하]|제?\s*\d{1,2}\s*권)\s*[)\]]?\s*$/u, "")
+    .replace(/\s+\d{1,2}\s*[-~]\s*\d{1,2}\s*$/u, "")
+    .trim();
+}
+function titleKeys(raw: string): string[] {
+  const main = raw.split(/\s[:：=/\-–—]\s|[:：=]/)[0]; // 부제 · 원제 · 저자 표시 앞까지 (" - 부제" 포함)
+  const noTail = main.replace(/\s*[([][^)\]]*[)\]]\s*$/, ""); // 끝의 "(리커버)" 같은 꼬리
+  const noParen = main.replace(/[()[\]]/g, " ");
+  const noLead = main.replace(/^\s*[([][^)\]]*[)\]]\s*/, "");
+  const keys = [main, noTail, noParen, noLead, stripVolume(main), stripVolume(noTail), stripVolume(noParen), stripVolume(noLead)]
+    .map(compact)
+    .filter((k) => k.length >= 2);
+  return [...new Set(keys)];
+}
+/** 다시 검색할 때 쓰는 핵심 제목: 부제 · 꼬리 괄호 · 괄호 · 권 번호를 뗀 것 */
+function coreTitle(raw: string): string {
+  const main = raw.split(/\s[:：=/\-–—]\s|[:：=]/)[0];
+  return stripVolume(main.replace(/\s*[([][^)\]]*[)\]]\s*$/, "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim());
+}
+
+/** 제목이 같은 책 전부 — 똑같은 제목, 또는 부제 · 판차 · 괄호 머리말 · 권 번호만 다른 책 ("침묵"이 "침묵의 봄"에 걸리지 않게) */
 function matchItems(items: NlItem[], title: string, ebook: boolean): NlItem[] {
   const want = compact(title);
   const t = title.trim();
+  const mine = titleKeys(t);
   return items
     .filter((it) => (ebook ? /전자/.test(it.kind) : !/전자|오디오|웹|온라인/.test(it.kind)))
-    .filter(
-      (it) =>
-        // ":" 부제, "(" 판차, "=" 원제(영문 등)가 붙은 같은 책
-        compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,=]/.test(it.name.slice(t.length)))
-    );
+    .filter((it) => {
+      // ":" 부제, "(" 판차, "=" 원제(영문 등)가 붙은 같은 책
+      if (compact(it.name) === want || (it.name.startsWith(t) && /^\s*[:：(\[\-–—,=]/.test(it.name.slice(t.length)))) return true;
+      const theirs = titleKeys(it.name);
+      return mine.some((k) => theirs.includes(k));
+    });
 }
 
 /** 검색 결과 화면의 resultForm 값 (도서관 화면의 $('#resultForm').serialize() 와 같게) */
@@ -453,6 +483,7 @@ export default async function handler(req: any, res: any) {
   if (mode === "status") {
     const title = String(req.query?.title ?? "").trim().slice(0, 100);
     const author = String(req.query?.author ?? "").trim().slice(0, 60);
+    const isbn = String(req.query?.isbn ?? "").replace(/[^0-9Xx]/g, "").slice(0, 13);
     if (!title) {
       res.status(400).json({ error: "title 이 필요합니다." });
       return;
@@ -477,27 +508,50 @@ export default async function handler(req: any, res: any) {
     // 국립세종 — 책 단위로 나눠, 같은 제목의 종이책 · 전자책이 있는지 본다
     const runNl = async (): Promise<LibStatus & { items?: NlItem[]; copyPages?: unknown }> => {
       try {
-        const { html, cookie } = await searchLib("nl", title);
-        const items = parseNlItems(html);
-        // 같은 제목의 다른 책이 섞이지 않게, 저자를 알면 그 저자의 책만 (못 찾으면 제목만으로)
-        const titleMatches = matchItems(items, title, false);
         const firstAuthor = compact(
           author
             .split(/[,;·(/]/)[0]
             .replace(/지은이|옮긴이|지음|저자|글|그림|저|역|엮음|:/g, " ")
             .trim()
         );
-        const byAuthor = firstAuthor
-          ? titleMatches.filter((it) => compact(it.author ?? "").includes(firstAuthor))
-          : [];
-        const prints = byAuthor.length ? byAuthor : titleMatches;
-        const eb = matchItems(items, title, true)[0];
+        // 1) 제목으로  2) 못 찾으면 ISBN 으로  3) 그래도 없으면 괄호·권 번호를 뗀 제목으로 다시 검색
+        const simple = coreTitle(title);
+        const attempts: { q: string; by: "title" | "isbn" }[] = [{ q: title, by: "title" }];
+        if (isbn.length >= 10) attempts.push({ q: isbn, by: "isbn" });
+        if (simple && simple !== title) attempts.push({ q: simple, by: "title" });
+        let html = "";
+        let cookie: string | undefined;
+        let items: NlItem[] = [];
+        let prints: NlItem[] = [];
+        let eb: NlItem | undefined;
+        const tried: string[] = [];
+        for (const a of attempts) {
+          const r = await searchLib("nl", a.q);
+          const its = parseNlItems(r.html);
+          tried.push(`${a.by}:${a.q}→${its.length}`);
+          if (!html) {
+            html = r.html;
+            cookie = r.cookie;
+            items = its;
+          }
+          // 같은 제목의 다른 책이 섞이지 않게, 저자를 알면 그 저자의 책만 (못 찾으면 제목만으로)
+          const titleMatches = a.by === "isbn" ? its.filter((it) => !/전자|오디오|웹|온라인/.test(it.kind)) : matchItems(its, title, false);
+          const byAuthor = firstAuthor ? titleMatches.filter((it) => compact(it.author ?? "").includes(firstAuthor)) : [];
+          eb = eb ?? matchItems(its, title, true)[0];
+          if (titleMatches.length) {
+            prints = byAuthor.length ? byAuthor : titleMatches;
+            html = r.html;
+            cookie = r.cookie;
+            items = its;
+            break;
+          }
+        }
         ebook = eb
           ? { has: true, where: "국립세종" }
           : { has: false, where: "국립세종" };
         if (!prints.length) {
           const base: LibStatus = { state: items.length || /검색/.test(html) ? "none" : "unknown" };
-          return debug ? { ...base, items: items.slice(0, 8) } : base;
+          return debug ? { ...base, items: items.slice(0, 8), tried } as never : base;
         }
 
         // 같은 제목 책들(최대 3종)의 상세정보에서 권별 상태를 센다 — 한 권이라도 대출가능이면 대여가능

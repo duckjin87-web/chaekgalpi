@@ -44,6 +44,8 @@ export interface Book {
   readingPrompts?: ReadingPrompts;
   /** 생각거리 질문별 간략 답변(질문과 같은 순서) */
   promptAnswers?: string[];
+  /** 바꾸기 전 질문 묶음과 그때의 답변 (되돌리기용) */
+  promptHistory?: { questions: string[]; answers?: string[]; at: string }[];
   /** 독서 기록(타이머·페이지) — 북모리에서 가져온 기록 등 */
   sessions?: ReadingSession[];
   /** 가져온 출처 (중복 가져오기 방지) */

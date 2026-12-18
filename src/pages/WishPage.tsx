@@ -62,16 +62,38 @@ export default function WishPage() {
       /* 무시 */
     }
   }
-  // 정렬: 최근 담은 순 / 제목 오름차순 / 제목 내림차순 (선택 기억)
-  const [sort, setSort] = useState<"recent" | "asc" | "desc">(() => {
+  // 정렬: 최근 담은 순 / 제목 오름·내림차순 / 대여 가능 많은 순 (선택 기억)
+  type Sort = "recent" | "asc" | "desc" | "avail";
+  const [sort, setSort] = useState<Sort>(() => {
     try {
       const v = localStorage.getItem("chaekgalpi-wish-sort");
-      return v === "asc" || v === "desc" ? v : "recent";
+      return v === "asc" || v === "desc" || v === "avail" ? v : "recent";
     } catch {
       return "recent";
     }
   });
-  function changeSort(v: "recent" | "asc" | "desc") {
+  // 보기 필터: 대여 가능한 책만 / 전자책 있는 책만 (둘 다 고르면 둘 다 되는 책)
+  const [only, setOnly] = useState<{ avail: boolean; ebook: boolean }>(() => {
+    try {
+      return { avail: false, ebook: false, ...JSON.parse(localStorage.getItem("chaekgalpi-wish-only") ?? "{}") };
+    } catch {
+      return { avail: false, ebook: false };
+    }
+  });
+  function toggleOnly(k: "avail" | "ebook") {
+    setOnly((o) => {
+      const n = { ...o, [k]: !o[k] };
+      try {
+        localStorage.setItem("chaekgalpi-wish-only", JSON.stringify(n));
+      } catch {
+        /* 무시 */
+      }
+      return n;
+    });
+  }
+  const availOf = (id: string) => statuses[id]?.nl?.availableCopies ?? (statuses[id]?.nl?.state === "available" ? 1 : 0);
+  const ebookOf = (id: string) => statuses[id]?.ebook?.has === true;
+  function changeSort(v: Sort) {
     setSort(v);
     try {
       localStorage.setItem("chaekgalpi-wish-sort", v);
@@ -80,10 +102,17 @@ export default function WishPage() {
     }
   }
   const rows = useMemo(() => {
-    if (sort === "recent") return books;
-    const dir = sort === "asc" ? 1 : -1;
-    return [...books].sort((a, b) => dir * cleanTitle(a.title).localeCompare(cleanTitle(b.title), "ko", { numeric: true }));
-  }, [books, sort]);
+    let list = books.filter((b) => (!only.avail || availOf(b.id) > 0) && (!only.ebook || ebookOf(b.id)));
+    if (sort === "avail") {
+      // 대여 가능 권수가 많은 순, 같으면 전자책 있는 책 먼저
+      list = [...list].sort((a, b) => availOf(b.id) - availOf(a.id) || Number(ebookOf(b.id)) - Number(ebookOf(a.id)));
+    } else if (sort !== "recent") {
+      const dir = sort === "asc" ? 1 : -1;
+      list = [...list].sort((a, b) => dir * cleanTitle(a.title).localeCompare(cleanTitle(b.title), "ko", { numeric: true }));
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [books, sort, only, statuses]);
   const picked = books.filter((b) => selected.has(b.id));
   const allPicked = books.length > 0 && picked.length === books.length;
   function toggleAll() {
@@ -251,13 +280,46 @@ export default function WishPage() {
       </div>
 
       <div className="mb-2 flex items-center gap-2 px-1 text-xs">
+        <span className="whitespace-nowrap font-semibold text-stone-500">보기</span>
+        {(
+          [
+            ["avail", "대여 가능만"],
+            ["ebook", "전자책 있는 책"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => toggleOnly(k)}
+            aria-pressed={only[k]}
+            className={`h-7 whitespace-nowrap rounded-full border px-3 font-semibold ${
+              only[k] ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-300 bg-white text-stone-600"
+            }`}
+          >
+            {only[k] ? "✓ " : ""}
+            {label}
+          </button>
+        ))}
+        {(only.avail || only.ebook) && (
+          <span className="whitespace-nowrap text-[11px] text-stone-500">
+            {rows.length}/{books.length}권
+          </span>
+        )}
+      </div>
+      {(only.avail || only.ebook) && rows.length === 0 && books.length > 0 && (
+        <p className="mb-2 px-1 text-[12px] text-stone-500">
+          조건에 맞는 책이 없어요. 아직 조회하지 않은 책은 대여 가능 · 전자책 여부를 몰라서 빠져요 — 먼저 조회해 보세요.
+        </p>
+      )}
+
+      <div className="mb-2 flex items-center gap-2 overflow-x-auto px-1 text-xs [scrollbar-width:none]">
         <span className="whitespace-nowrap font-semibold text-stone-500">정렬</span>
-        <div className="flex rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="정렬">
+        <div className="flex flex-none rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="정렬">
           {(
             [
-              ["recent", "최근 담은 순"],
-              ["asc", "제목 오름차순 ↑"],
-              ["desc", "제목 내림차순 ↓"],
+              ["recent", "최근 순"],
+              ["avail", "대여 가능 많은 순"],
+              ["asc", "제목 ↑"],
+              ["desc", "제목 ↓"],
             ] as const
           ).map(([v, label]) => (
             <button

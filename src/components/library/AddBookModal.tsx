@@ -34,6 +34,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
   >([]);
   const [hidx, setHidx] = useState(0);
   const [promptsLoading, setPromptsLoading] = useState(false);
+  const autoPromptSeq = useRef(0);
   const [promptsError, setPromptsError] = useState<string | null>(null);
   const bookMetaRef = useRef<{ description?: string; categories?: string[] }>({});
   const [toc, setToc] = useState<string[] | undefined>(undefined);
@@ -115,7 +116,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
     setToc(result.toc);
     setResults([]);
     bookMetaRef.current = { description: result.description, categories: result.categories };
-    // 책 선택 시엔 즉시 로컬 질문을 보여주고, AI 호출은 버튼으로만(무료 쿼터 절약)
+    // 책 선택 시: 먼저 기본 질문을 바로 보여주고(아래) AI 질문이 오면 바꿔 넣는다
     setPromptHistory([
       {
         prompts: generateReadingPrompts({
@@ -128,6 +129,28 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
       },
     ]);
     setHidx(0);
+    // 이어서 서평 기반 AI 질문을 자동으로 받아 바꿔 넣는다 (실패하면 기본 질문 그대로)
+    const seq = ++autoPromptSeq.current;
+    setPromptsLoading(true);
+    setPromptsError(null);
+    void fetchReadingPrompts({
+      title: result.title,
+      author: result.author,
+      description: result.description,
+      categories: result.categories,
+    })
+      .then((r) => {
+        if (seq !== autoPromptSeq.current || r.source !== "ai") return;
+        setPromptHistory((prev) => {
+          const next = [...prev, { prompts: r.prompts, source: "ai" as const }];
+          setHidx(next.length - 1);
+          return next;
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (seq === autoPromptSeq.current) setPromptsLoading(false);
+      });
     // ISBN으로 페이지수·목차 등 상세 정보 보강 (검색 목록엔 없을 수 있음)
     if (result.isbn) {
       void fetchBookByIsbn(result.isbn).then((detail) => {

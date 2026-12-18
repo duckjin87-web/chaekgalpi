@@ -546,7 +546,7 @@ export default function BookDetailPage() {
 
           {book.readingPrompts && (
             <p className="text-center text-[11px] text-stone-400">
-              📖 서평 기반 생각거리는 '독후감' 탭에서 답을 적으며 볼 수 있어요
+              📖 서평 기반 생각거리는 '독후감' 탭에서 답을 적고, 새 질문으로 바꿀 수도 있어요
             </p>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Handle, NodeResizeControl, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { MindMapNodeData } from "../../types";
 import { IMPORTANT_BORDER, nodeLevelStyle, nodeMaxWidth } from "../../theme";
@@ -19,40 +20,27 @@ export default function BookmarkNode({ id, data, selected }: NodeProps<BookmarkF
     useMindMapActions();
 
   /**
-   * 손을 떼면 크기를 글에 맞게 다듬는다. (처음 크기는 언제나 글에 딱 맞음)
-   * 폭: 글이 한 줄로 다 들어가고도 남으면 → 자동 / 가장 긴 낱말도 안 들어가면 → 그 낱말 폭 / 그 사이면 그대로
-   * 높이: 글이 다 안 보일 만큼 낮으면 → 글에 맞춤(자동) / 더 높게 키웠으면 → 그 높이 그대로(자유롭게)
+   * 손을 떼면: 폭은 정한 그대로(자유롭게), 높이만 글이 잘리지 않게 맞춘다. (처음 크기는 글에 딱 맞음)
+   * 다시 글 크기에 맞추려면 '꾸미기 → 자동 크기'.
    */
-  function settleSize(width: number, height: number) {
+  function settleSize(width: number, height: number, startH: number) {
     const box = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .mm-node`);
-    const p = box?.querySelector<HTMLElement>("p");
-    if (!box || !p) return setNodeSize(id, width, height);
-    const chrome = box.offsetWidth - p.offsetWidth; // 안쪽 여백 + 테두리
-    const saved = [p.style.width, p.style.overflowWrap, box.style.width, box.style.height, box.style.maxWidth];
-    p.style.width = "max-content";
-    const natural = p.offsetWidth;
-    p.style.overflowWrap = "normal";
-    p.style.width = "min-content";
-    const longestWord = Math.min(p.offsetWidth, nodeMaxWidth[level]);
-    p.style.width = saved[0];
-    p.style.overflowWrap = saved[1];
-    const content = width - chrome;
-    const minContent = Math.max(longestWord, data.photoUrl ? 96 : 0);
-    let w: number | undefined =
-      content >= natural - 1 ? undefined : content < minContent ? minContent + chrome : width;
-    // 정한 폭에서 글이 차지하는 높이
+    // 폭은 사용자가 정한 그대로 (넓게도 좁게도 자유롭게)
+    const w = Math.max(44, width);
+    if (!box) return setNodeSize(id, w, height);
+    // 그 폭에서 글이 다 보이는 높이 — 그보다 낮게 줄였으면 글에 맞추고, 더 높게 키웠으면 그대로
+    const saved = [box.style.width, box.style.height, box.style.maxWidth];
     box.style.maxWidth = "none";
-    box.style.width = w === undefined ? "max-content" : `${w}px`;
-    if (w === undefined) box.style.maxWidth = `${nodeMaxWidth[level]}px`;
+    box.style.width = `${w}px`;
     box.style.height = "auto";
     const needH = box.offsetHeight;
-    const autoW = box.offsetWidth;
-    [, , box.style.width, box.style.height, box.style.maxWidth] = saved;
-    const h = height > needH + 6 ? height : undefined;
-    if (h !== undefined && w === undefined) w = autoW; // 높이를 정했으면 폭도 고정
-    setNodeSize(id, w, h);
+    [box.style.width, box.style.height, box.style.maxWidth] = saved;
+    // 이번에 높이를 직접 바꾼 경우에만 높이를 고정 (폭만 바꿨으면 높이는 글에 맞춰 자동)
+    const heightChanged = Math.abs(height - startH) > 4;
+    setNodeSize(id, w, heightChanged && height > needH + 6 ? height : undefined);
   }
 
+  const startHRef = useRef(0);
   const fold = foldInfo(id);
   const editing = editingId === id;
   const text = editing ? editingText : data.text;
@@ -98,8 +86,11 @@ export default function BookmarkNode({ id, data, selected }: NodeProps<BookmarkF
             minHeight={28}
             className="mm-width-grip"
             style={{ background: "transparent", border: 0, width: 28, height: 28 }}
-            onResizeStart={() => saveUndo()}
-            onResizeEnd={(_, p) => settleSize(p.width, p.height)}
+            onResizeStart={(_, p) => {
+              saveUndo();
+              startHRef.current = p.height;
+            }}
+            onResizeEnd={(_, p) => settleSize(p.width, p.height, startHRef.current)}
           >
             <span
               className={`pointer-events-none absolute top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full bg-emerald-600 text-white shadow ${

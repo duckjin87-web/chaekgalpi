@@ -23,5 +23,12 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
     // 저장해 둔 책등 이미지 · 데이터를 브라우저가 임의로 지우지 않도록 요청 (지원하는 곳만)
     void navigator.storage?.persist?.().catch(() => {});
+    // 화면 자동 회전 막기 — 세로 고정 (설치한 앱에서 동작, 지원 안 하는 곳은 그냥 넘어감)
+    try {
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      void o?.lock?.("portrait")?.catch(() => {});
+    } catch {
+      /* 무시 */
+    }
   });
 }

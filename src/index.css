@@ -451,8 +451,6 @@ button:not(:disabled):active { scale: .96; }
 .slide-from-left { animation: nav-from-left .32s cubic-bezier(.2,.8,.2,1) }
 
 /* 08 펼쳐지는 버튼 */
-@keyframes fab-in { from { opacity: 0; transform: translateY(18px) scale(.85) } }
-.fab-opt { animation: fab-in .32s cubic-bezier(.3,1.4,.5,1) both }
 
 /* 동작 줄이기 설정이면 움직임 끔 */
 @media (prefers-reduced-motion: reduce) {

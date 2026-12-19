@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTransitionNavigate } from "../../lib/useTransitionNavigate";
 import ThemeSheet from "./ThemeSheet";
+import { useLibraryStore } from "../../store/useLibraryStore";
+import { startReading } from "../../store/useTimerStore";
 
 const icons = {
   library: <path d="M4 5h4v15H4zM10 5h4v15h-4zM16.5 6.5l3.5-1 3 13.5-3.5 1z" />,
@@ -33,6 +35,13 @@ export default function BottomTabBar() {
   const { pathname } = useLocation();
   const navigate = useTransitionNavigate();
   const [showTheme, setShowTheme] = useState(false);
+  // 08 펼쳐지는 버튼: '＋'를 누르면 책 추가 · 읽고 싶은 책 담기 · 바로 읽기가 위로 펼쳐진다
+  const [addOpen, setAddOpen] = useState(false);
+  const recentReading = useLibraryStore((s) => {
+    const last = (b: (typeof s.books)[number]) =>
+      Math.max(new Date(b.sessions?.[b.sessions.length - 1]?.start ?? 0).getTime(), new Date(b.startDate ?? b.createdAt).getTime());
+    return s.books.filter((b) => b.status === "읽는중").sort((a, b) => last(b) - last(a))[0];
+  });
 
   // 서재 · 읽고 싶은 책 · 백업 화면에서만 보인다 (책 상세는 마인드맵 공간을 위해 숨김)
   if (pathname !== "/" && pathname !== "/recover" && pathname !== "/wish") return null;
@@ -44,7 +53,7 @@ export default function BottomTabBar() {
     {
       label: "책 추가",
       icon: icons.add,
-      onClick: () => navigate("/", { state: { add: Date.now() }, back: pathname !== "/" }),
+      onClick: () => setAddOpen((v) => !v),
     },
     { label: "테마", icon: icons.theme, onClick: () => setShowTheme(true) },
     { label: "백업", icon: icons.backup, onClick: () => pathname !== "/recover" && navigate("/recover") },
@@ -63,8 +72,13 @@ export default function BottomTabBar() {
             className={`tab ${i === active ? "on" : ""}`}
             onClick={t.onClick}
             aria-current={i === active ? "page" : undefined}
+            aria-expanded={t.label === "책 추가" ? addOpen : undefined}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              style={t.label === "책 추가" ? { transform: addOpen ? "rotate(45deg)" : "none", transition: "transform .3s cubic-bezier(.3,1.4,.5,1)" } : undefined}
+            >
               {t.icon}
             </svg>
             <span>{t.label}</span>
@@ -72,6 +86,39 @@ export default function BottomTabBar() {
         ))}
       </nav>
       {showTheme && <ThemeSheet onClose={() => setShowTheme(false)} />}
+      {addOpen && (
+        <div className="fixed inset-0 z-[49]" onClick={() => setAddOpen(false)}>
+          <div
+            className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-2"
+            style={{ bottom: "calc(env(safe-area-inset-bottom) + 84px)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {[
+              recentReading && {
+                k: "read",
+                label: `⏱ 바로 읽기 · ${recentReading.title.slice(0, 12)}${recentReading.title.length > 12 ? "…" : ""}`,
+                run: () => startReading(recentReading.id),
+              },
+              { k: "wish", label: "🔖 읽고 싶은 책 담기", run: () => navigate("/wish", { state: { addWish: Date.now() }, back: false }) },
+              { k: "add", label: "📚 책 추가", run: () => navigate("/", { state: { add: Date.now() }, back: pathname !== "/" }) },
+            ]
+              .filter((x): x is { k: string; label: string; run: () => void } => !!x)
+              .map((o, i, arr) => (
+                <button
+                  key={o.k}
+                  onClick={() => {
+                    setAddOpen(false);
+                    o.run();
+                  }}
+                  className="fab-opt whitespace-nowrap rounded-full border border-stone-200 bg-white px-4 py-2.5 text-[14px] font-bold text-stone-800 shadow-lg"
+                  style={{ animationDelay: `${(arr.length - 1 - i) * 45}ms` }}
+                >
+                  {o.label}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
     </>
   );
 }

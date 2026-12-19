@@ -5,6 +5,7 @@ import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration, fmtSpeed } from "../../lib/readingTime";
 import MindMapEditor from "../mindmap/MindMapEditor";
 import PageWheel from "./PageWheel";
+import PlayPauseIcon from "../common/PlayPauseIcon";
 import { percentToPage } from "../../lib/progress";
 
 const TAB_ROUTES = ["/", "/wish", "/recover"];
@@ -126,11 +127,7 @@ export default function ReadingTimer() {
         aria-label={running ? "일시정지" : "계속"}
         className="grid h-9 w-9 place-items-center rounded-full bg-white/10"
       >
-        {running ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-        ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-        )}
+        <PlayPauseIcon playing={running} size={14} />
       </button>
       <button
         onClick={(e) => {
@@ -144,19 +141,36 @@ export default function ReadingTimer() {
     </div>
   );
 
-  if (!open) {
-    const bottom = TAB_ROUTES.includes(pathname) ? 76 : 12;
-    return (
-      <div className="fixed inset-x-3 z-[55]" style={{ bottom: `calc(env(safe-area-inset-bottom) + ${bottom}px)` }}>
-        {bar("float")}
-      </div>
-    );
-  }
+  // 12 중간에 되돌리기: 큰 화면은 늘 그려 두고 위아래로만 미끄러뜨린다 → 전환 중에 다시 눌러도 그 자리에서 돌아섬
+  const barBottom = TAB_ROUTES.includes(pathname) ? 76 : 12;
+  const floatBar = (
+    <div
+      className="fixed inset-x-3 z-[55] transition-[transform,opacity] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
+      style={{
+        bottom: `calc(env(safe-area-inset-bottom) + ${barBottom}px)`,
+        transform: open ? "translateY(140%)" : "none",
+        opacity: open ? 0 : 1,
+        pointerEvents: open ? "none" : "auto",
+      }}
+      aria-hidden={open}
+    >
+      {bar("float")}
+    </div>
+  );
+  const sheetStyle: React.CSSProperties = {
+    paddingTop: "env(safe-area-inset-top)",
+    paddingBottom: "env(safe-area-inset-bottom)",
+    transform: open ? "none" : "translateY(100%)",
+    transition: "transform .42s cubic-bezier(.2,.8,.2,1)",
+    pointerEvents: open ? "auto" : "none",
+  };
 
   // 전체 화면 마인드맵 — 위에 타이머 바(누르면 큰 타이머), 아래는 마인드맵 도구 자리
   if (mapOpen && !finishing) {
     return (
-      <div className="paper-texture fixed inset-0 z-[60] flex flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <>
+      {floatBar}
+      <div className="paper-texture fixed inset-0 z-[60] flex flex-col" style={sheetStyle} aria-hidden={!open}>
         <div className="flex flex-none items-center gap-2 px-2 py-2">
           <button onClick={() => setOpen(false)} aria-label="작게 보기" className="grid h-9 w-9 flex-none place-items-center rounded-full text-stone-600 active:bg-stone-200">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -167,6 +181,7 @@ export default function ReadingTimer() {
           <MindMapEditor bookId={book.id} />
         </div>
       </div>
+      </>
     );
   }
 
@@ -204,9 +219,12 @@ export default function ReadingTimer() {
   }
 
   return (
+    <>
+    {floatBar}
     <div
       className="paper-texture fixed inset-0 z-[60] flex flex-col"
-      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      style={sheetStyle}
+      aria-hidden={!open}
       // 맨 위에서 아래로 쓸어내리면 작은 바로
       onTouchStart={(e) => {
         swipeRef.current = !finishing && (scrollRef.current?.scrollTop ?? 0) <= 0 && e.touches[0].clientY < window.innerHeight * 0.6 ? e.touches[0].clientY : null;
@@ -245,11 +263,7 @@ export default function ReadingTimer() {
               aria-label={running ? "일시정지" : "계속"}
               className="grid h-9 w-9 place-items-center rounded-full border border-stone-300 text-ink"
             >
-              {running ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-              )}
+              <PlayPauseIcon playing={running} size={14} />
             </button>
             <button onClick={openFinish} className="h-9 rounded-full bg-emerald-600 px-3 text-[13px] font-bold text-white">
               종료
@@ -344,11 +358,7 @@ export default function ReadingTimer() {
               className="grid h-16 w-16 place-items-center rounded-full border-2 border-stone-300 text-ink active:bg-stone-200"
               aria-label={running ? "일시정지" : "계속"}
             >
-              {running ? (
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-              ) : (
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-              )}
+              <PlayPauseIcon playing={running} size={22} />
             </button>
             <button onClick={openFinish} className="h-16 rounded-full bg-emerald-600 px-8 text-[16px] font-bold text-white shadow-lg active:opacity-80">
               읽기 종료
@@ -471,5 +481,6 @@ export default function ReadingTimer() {
         </div>
       )}
     </div>
+    </>
   );
 }

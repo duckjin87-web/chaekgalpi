@@ -30,6 +30,8 @@ interface LibraryState {
   addBook: (book: Omit<Book, "id" | "createdAt">) => Book;
   updateBook: (id: string, patch: Partial<Book>) => void;
   removeBook: (id: string) => void;
+  /** 지운 책을 마인드맵 · 독후감과 함께 되살리기 (되돌리기용) */
+  restoreBooks: (snaps: BookSnapshot[]) => void;
 
   getMindMap: (bookId: string) => MindMap | undefined;
   updateMindMap: (
@@ -45,6 +47,30 @@ interface LibraryState {
 
   reshuffleBookmarkPalette: () => void;
   reshuffleMemoPalette: () => void;
+}
+
+export interface BookSnapshot {
+  book: Book;
+  mindMap?: MindMap;
+  review?: Review;
+  index: number;
+}
+
+/** 지우기 전에 떠 두는 사본 */
+export function snapshotBooks(ids: string[]): BookSnapshot[] {
+  const st = useLibraryStore.getState();
+  return ids
+    .map((id): BookSnapshot | null => {
+      const index = st.books.findIndex((b) => b.id === id);
+      if (index < 0) return null;
+      return {
+        book: st.books[index],
+        mindMap: st.mindMaps.find((m) => m.bookId === id),
+        review: st.reviews.find((r) => r.bookId === id),
+        index,
+      };
+    })
+    .filter((x): x is BookSnapshot => !!x);
 }
 
 export interface ImportItem {
@@ -107,6 +133,20 @@ export const useLibraryStore = create<LibraryState>()(
           mindMaps: state.mindMaps.filter((m: MindMap) => m.bookId !== id),
           reviews: state.reviews.filter((r: Review) => r.bookId !== id),
         })),
+
+      restoreBooks: (snaps: BookSnapshot[]) =>
+        set((state: LibraryState) => {
+          const books = [...state.books];
+          for (const sn of [...snaps].sort((a, b) => a.index - b.index)) {
+            if (books.some((b) => b.id === sn.book.id)) continue;
+            books.splice(Math.min(sn.index, books.length), 0, sn.book);
+          }
+          return {
+            books,
+            mindMaps: [...state.mindMaps, ...snaps.flatMap((sn) => (sn.mindMap && !state.mindMaps.some((m) => m.id === sn.mindMap!.id) ? [sn.mindMap] : []))],
+            reviews: [...state.reviews, ...snaps.flatMap((sn) => (sn.review && !state.reviews.some((r) => r.id === sn.review!.id) ? [sn.review] : []))],
+          };
+        }),
 
       getMindMap: (bookId: string) =>
         get().mindMaps.find((m: MindMap) => m.bookId === bookId),

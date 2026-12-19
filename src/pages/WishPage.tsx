@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import type { Book, BookCandidate } from "../types";
-import { useLibraryStore } from "../store/useLibraryStore";
+import { snapshotBooks, useLibraryStore } from "../store/useLibraryStore";
+import { useUndoStore } from "../store/useUndoStore";
 import { cleanTitle, enrichWishBook, fillFrom } from "../lib/wishEnrich";
 import {
   fetchLibStatus,
@@ -30,6 +32,11 @@ export default function WishPage() {
   const [statuses, setStatuses] = useState<Record<string, BookLibStatus>>(loadStatusCache);
   const [checking, setChecking] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
+  // 아래 탭 ＋ → '읽고 싶은 책 담기'로 들어오면 바로 담기 창
+  const addWishReq = (useLocation().state as { addWish?: number } | null)?.addWish;
+  useEffect(() => {
+    if (addWishReq) setAdding(true);
+  }, [addWishReq]);
   const [picking, setPicking] = useState<Book | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const runRef = useRef(0);
@@ -113,6 +120,29 @@ export default function WishPage() {
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [books, sort, only, statuses]);
+  // 10 정렬 이동: 정렬 · 걸러 보기가 바뀌면 줄이 새 자리로 미끄러진다 (FLIP)
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  const rowPos = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const body = tbodyRef.current;
+    if (!body) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const had = rowPos.current.size > 0;
+    const next = new Map<string, number>();
+    body.querySelectorAll<HTMLElement>("tr[data-row]").forEach((tr) => {
+      const id = tr.dataset.row!;
+      const top = tr.offsetTop;
+      next.set(id, top);
+      if (reduce) return;
+      const prev = rowPos.current.get(id);
+      if (prev !== undefined && prev !== top) {
+        tr.animate([{ transform: `translateY(${prev - top}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" });
+      } else if (prev === undefined && had) {
+        tr.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
+      }
+    });
+    rowPos.current = next;
+  });
   const picked = books.filter((b) => selected.has(b.id));
   const allPicked = books.length > 0 && picked.length === books.length;
   function toggleAll() {
@@ -193,13 +223,21 @@ export default function WishPage() {
       flash("지울 책을 왼쪽 체크박스로 먼저 골라 주세요");
       return;
     }
-    const names = picked.map((b) => `· ${cleanTitle(b.title)}`).join("\n");
-    if (!window.confirm(`읽고 싶은 책 ${picked.length}권을 삭제할까요?\n\n${names}`)) return;
+    // 13 삭제 되돌리기: 묻지 않고 지운 뒤 '되돌리기'
+    const snaps = snapshotBooks(picked.map((b) => b.id));
+    const prevSel = new Set(selected);
     for (const b of picked) removeBook(b.id);
     const next = new Set([...selected].filter((id) => !picked.some((b) => b.id === id)));
     saveSelected(next);
     setSelected(next);
-    flash(`${picked.length}권을 삭제했어요`);
+    useUndoStore.getState().show(
+      picked.length === 1 ? `‘${cleanTitle(picked[0].title)}’ 삭제됨` : `${picked.length}권 삭제됨`,
+      () => {
+        useLibraryStore.getState().restoreBooks(snaps);
+        saveSelected(prevSel);
+        setSelected(prevSel);
+      }
+    );
   }
 
   const lastAt = Math.max(0, ...books.map((b) => statuses[b.id]?.at ?? 0));
@@ -388,7 +426,7 @@ export default function WishPage() {
                 <th scope="col" className="head-2 px-0">전자책</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbodyRef}>
               {rows.map((b) => {
                 const st = statuses[b.id];
                 const busy = checking.has(b.id) && !st;
@@ -396,6 +434,7 @@ export default function WishPage() {
                 const c = counts(nl, busy);
                 return (
                   <tr
+                    data-row={b.id}
                     key={b.id}
                     className={`align-middle ${checking.has(b.id) ? "opacity-50" : ""}`}
                   >

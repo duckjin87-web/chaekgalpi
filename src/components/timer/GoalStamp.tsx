@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import CountUp from "../common/CountUp";
 
 interface Props {
   goalMin: number;
@@ -98,7 +99,7 @@ export default function GoalStamp({ goalMin, todaySec, streak, last7, restarted,
       {phase === "streak" && (
         <div className="gs-up mt-7 w-full max-w-sm rounded-2xl border-2 p-4" style={{ borderColor: `${RED}55`, background: "#fffaf0" }}>
           <div className="flex items-baseline justify-center gap-1" style={{ color: RED, fontFamily: "'Noto Serif KR', serif" }}>
-            <span className="text-[44px] font-black leading-none tabular-nums">{streak}</span>
+            <span className="text-[44px] font-black leading-none tabular-nums"><CountUp value={streak} ms={900} /></span>
             <span className="text-[18px] font-bold">일 연속 목표 달성</span>
           </div>
           <p className="mt-1 text-center text-[12px] opacity-70">

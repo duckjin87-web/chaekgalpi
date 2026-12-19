@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import type { Book } from "../../types";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
+import { useUndoStore } from "../../store/useUndoStore";
+import { Smooth } from "../common/Collapse";
 import { bookTimeStats, fmtDuration, fmtSpeed, remainingInfo } from "../../lib/readingTime";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -76,10 +78,11 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
           className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-2.5 text-[12px] font-semibold text-stone-500"
         >
           기록 히스토리 {list.length}개
-          <span className={`transition-transform ${histOpen ? "rotate-180" : ""}`}>▾</span>
+          <span className={`transition-transform duration-300 ${histOpen ? "rotate-180" : ""}`}>▾</span>
         </button>
       )}
-      {histOpen && list.length > 0 && (
+      {list.length > 0 && (
+        <Smooth open={histOpen}>
         <ul className="mt-1 divide-y divide-stone-200">
           {shown.map((s) => {
             const d = new Date(s.start);
@@ -98,7 +101,14 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
                   {s.memo && <span className="mt-0.5 block whitespace-pre-wrap text-[12px] text-stone-600">{s.memo}</span>}
                 </span>
                 <button
-                  onClick={() => window.confirm("이 기록을 지울까요?") && removeSession(book.id, s.start)}
+                  onClick={() => {
+                    // 13 삭제 되돌리기
+                    const before = book.sessions ?? [];
+                    removeSession(book.id, s.start);
+                    useUndoStore.getState().show("독서 기록 삭제됨", () =>
+                      useLibraryStore.getState().updateBook(book.id, { sessions: before })
+                    );
+                  }}
                   aria-label="기록 삭제"
                   className="flex-none px-1 text-stone-300 active:text-red-500"
                 >
@@ -108,6 +118,7 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
             );
           })}
         </ul>
+        </Smooth>
       )}
       {histOpen && list.length > 5 && (
         <button onClick={() => setAll((v) => !v)} className="mt-1 w-full py-1 text-[12px] font-semibold text-emerald-700">

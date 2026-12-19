@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Book } from "../../types";
 import StatsPanel from "./StatsPanel";
+import { useIndicator } from "../../lib/useIndicator";
 
 interface Props {
   books: Book[];
@@ -46,6 +47,8 @@ export default function ReadingCalendar({ books, onClose }: Props) {
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [showReading, setShowReading] = useState(false);
   const [view, setView] = useState<"calendar" | "stats">("calendar");
+  const [slide, setSlide] = useState("");
+  const viewInd = useIndicator<HTMLDivElement>(view);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -125,7 +128,11 @@ export default function ReadingCalendar({ books, onClose }: Props) {
     .sort((a, b) => Number(b.done) - Number(a.done) || b.end.getTime() - a.end.getTime());
   const doneCount = inMonth.filter((s) => s.done && s.end >= monthStart && s.end <= monthEnd).length;
 
-  const move = (n: number) => setCursor(new Date(y, m + n, 1));
+  // 09 넘김 방향: 다음 달은 오른쪽에서, 이전 달은 왼쪽에서
+  const move = (n: number) => {
+    setSlide(n > 0 ? "slide-from-right" : "slide-from-left");
+    setCursor(new Date(y, m + n, 1));
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
@@ -155,7 +162,14 @@ export default function ReadingCalendar({ books, onClose }: Props) {
           </button>
         </div>
 
-        <div className="flex gap-1 border-b border-stone-200 px-4 py-2" role="tablist">
+        <div ref={viewInd.ref} className="relative flex gap-1 border-b border-stone-200 px-4 py-2" role="tablist">
+          {/* 02 고른 탭 배경이 미끄러져 간다 */}
+          {viewInd.style && (
+            <span
+              className="absolute top-2 bottom-2 rounded-full bg-stone-900 transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
+              style={{ left: viewInd.style.left, width: viewInd.style.width }}
+            />
+          )}
           {(
             [
               ["calendar", "달력"],
@@ -167,7 +181,8 @@ export default function ReadingCalendar({ books, onClose }: Props) {
               role="tab"
               aria-selected={view === v}
               onClick={() => setView(v)}
-              className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold ${view === v ? "bg-stone-900 text-white" : "text-stone-500"}`}
+              data-tab={v}
+              className={`relative flex-1 rounded-full py-1.5 text-[13px] font-semibold transition-colors duration-300 ${view === v ? "text-white" : "text-stone-500"}`}
             >
               {label}
             </button>
@@ -192,6 +207,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
             ))}
           </div>
 
+          <div key={`${y}-${m}`} className={slide} style={{ overflow: "hidden" }}>
           {weekRows.map(({ ws, placed, hidden, covers, hasCovers, laneCount }) => {
             const off = hasCovers ? 3 : 2; // 막대가 시작하는 줄
             return (
@@ -292,6 +308,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
             </div>
             );
           })}
+          </div>
 
           <h3 className="mb-2 mt-5 px-1 text-[13px] font-semibold text-stone-600">이 달에 읽은 책</h3>
           {inMonth.length === 0 ? (

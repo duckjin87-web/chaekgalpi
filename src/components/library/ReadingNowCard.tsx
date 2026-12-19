@@ -1,5 +1,6 @@
 import type { Book } from "../../types";
 import TLink from "../common/TLink";
+import CountUp from "../common/CountUp";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
 import { fmtDuration, fmtSpeed, remainingInfo } from "../../lib/readingTime";
@@ -25,7 +26,7 @@ export default function ReadingNowCard({ book }: { book: Book }) {
       <div className="paper-card overflow-hidden rounded-2xl">
         {/* 며칠째 · 현재 쪽수 */}
         <div className="flex items-baseline justify-between bg-stone-900 px-4 pb-2 pt-3 text-amber-400">
-          <span className="text-[20px] font-extrabold">{days}일째</span>
+          <span className="text-[20px] font-extrabold"><CountUp value={days} />일째</span>
           <span className="text-[20px] font-extrabold tabular-nums">
             {isEbook ? `${r.current}%` : `p. ${r.current}`}
             {!isEbook && r.total > 0 && <span className="text-[13px] font-semibold text-amber-200/70"> / {r.total}</span>}
@@ -51,7 +52,7 @@ export default function ReadingNowCard({ book }: { book: Book }) {
             <span className="text-[12px] text-stone-500">노트 {notes}개 · {pct}%</span>
             {r.total > 0 && (
               <span className="text-[13px] font-semibold text-stone-800">
-                남은 {r.left}
+                남은 <CountUp value={r.left} />
                 {r.unit}
               </span>
             )}

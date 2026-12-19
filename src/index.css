@@ -438,3 +438,24 @@ body {
 .gs-up { animation: gs-up .45s both }
 .gs-fade { animation: gs-fade .25s both }
 @media (prefers-reduced-motion: reduce) { .gs-stamp, .gs-mini, .gs-shake, .gs-ink, .gs-up { animation-duration: .01s } }
+
+/* 01 버튼 눌림 — 누르는 순간 살짝 눌렸다 튀어 오름 (scale 속성이라 기존 transform 과 겹치지 않음) */
+button:not(:disabled) { transition: scale .14s cubic-bezier(.3,1.4,.5,1); }
+button:not(:disabled):active { scale: .96; }
+.react-flow button:not(:disabled):active, .tabbar button:active { scale: .94; }
+
+/* 09 넘김 방향 */
+@keyframes nav-from-right { from { transform: translateX(36%); opacity: 0 } }
+@keyframes nav-from-left { from { transform: translateX(-36%); opacity: 0 } }
+.slide-from-right { animation: nav-from-right .32s cubic-bezier(.2,.8,.2,1) }
+.slide-from-left { animation: nav-from-left .32s cubic-bezier(.2,.8,.2,1) }
+
+/* 08 펼쳐지는 버튼 */
+@keyframes fab-in { from { opacity: 0; transform: translateY(18px) scale(.85) } }
+.fab-opt { animation: fab-in .32s cubic-bezier(.3,1.4,.5,1) both }
+
+/* 동작 줄이기 설정이면 움직임 끔 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  button:not(:disabled):active { scale: 1; }
+}

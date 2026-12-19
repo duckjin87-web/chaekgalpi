@@ -29,6 +29,7 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
   const setDailyGoal = useLibraryStore((s) => s.setDailyGoal);
   const today = new Date();
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [slide, setSlide] = useState("");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -72,7 +73,10 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-stone-200 px-4 py-3">
-          <button onClick={() => setCursor(new Date(y, m - 1, 1))} aria-label="이전 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+          <button onClick={() => {
+              setSlide("slide-from-left");
+              setCursor(new Date(y, m - 1, 1));
+            }} aria-label="이전 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
             ‹
           </button>
           <div className="flex-1 text-center">
@@ -83,7 +87,10 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
               {fmtDuration(monthSec)} · {readDays}일 읽음 · 목표 달성 {goalDays}일
             </div>
           </div>
-          <button onClick={() => setCursor(new Date(y, m + 1, 1))} aria-label="다음 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+          <button onClick={() => {
+              setSlide("slide-from-right");
+              setCursor(new Date(y, m + 1, 1));
+            }} aria-label="다음 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
             ›
           </button>
           <button onClick={onClose} aria-label="닫기" className="ml-1 grid h-9 w-9 place-items-center rounded-full text-lg text-stone-500 active:bg-stone-200">
@@ -105,7 +112,7 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
             ))}
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
+          <div key={`${y}-${m}`} className={`mt-4 grid grid-cols-7 gap-1.5 text-center ${slide}`}>
             {WEEK.map((w, i) => (
               <span key={w} className={`text-[11px] font-semibold ${i === 6 ? "text-red-400" : i === 5 ? "text-sky-500" : "text-stone-500"}`}>
                 {w}

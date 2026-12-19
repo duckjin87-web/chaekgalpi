@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useLibraryStore } from "../store/useLibraryStore";
+import { snapshotBooks, useLibraryStore } from "../store/useLibraryStore";
+import { useUndoStore } from "../store/useUndoStore";
 import MindMapEditor from "../components/mindmap/MindMapEditor";
 import ReviewEditor from "../components/review/ReviewEditor";
 import EditBookModal from "../components/library/EditBookModal";
@@ -12,6 +13,8 @@ import { lookupMissingMeta } from "../lib/bookSearch";
 import { useThemeSettings } from "../lib/appTheme";
 import TLink from "../components/common/TLink";
 import ReadingLogCard from "../components/timer/ReadingLogCard";
+import Collapse from "../components/common/Collapse";
+import { useIndicator } from "../lib/useIndicator";
 import type { BookStatus } from "../types";
 
 type Tab = "mindmap" | "review";
@@ -131,6 +134,10 @@ export default function BookDetailPage() {
     });
   }
 
+  // 훅은 아래의 '책 없음' 반환보다 먼저 (삭제 직후에도 훅 순서가 같게)
+  const tabInd = useIndicator<HTMLDivElement>(tab);
+  const { theme } = useThemeSettings();
+
   if (!book || !bookId) {
     return (
       <div className="p-6">
@@ -144,10 +151,12 @@ export default function BookDetailPage() {
 
   const currentBook = book;
 
+  // 13 삭제 되돌리기: 묻지 않고 바로 지우고, 서재에서 '되돌리기'를 잠깐 보여 준다
   function handleDelete() {
-    if (!confirm(`'${currentBook.title}'을 서재에서 삭제할까요?`)) return;
+    const snaps = snapshotBooks([currentBook.id]);
     removeBook(currentBook.id);
     navigate("/");
+    useUndoStore.getState().show(`‘${currentBook.title}’ 삭제됨`, () => useLibraryStore.getState().restoreBooks(snaps));
   }
 
   /** 마인드맵·독후감·생각거리·구절을 한 PDF 로 묶어 저장/공유 */
@@ -205,7 +214,6 @@ export default function BookDetailPage() {
     setPageDraft(null);
   }
 
-  const { theme } = useThemeSettings();
   const days = daysSince(book.startDate ?? book.createdAt);
   const isEbook = book.bookType === "전자책";
   const total = isEbook ? 100 : book.pageCount ?? 0;
@@ -507,31 +515,26 @@ export default function BookDetailPage() {
 
             {/* 책 소개 — 기본은 접힘 */}
             {book.description && (
-              <details className="rounded-xl paper-card border border-stone-200/60 p-4">
-                <summary className="cursor-pointer text-xs font-medium text-stone-500">책 소개</summary>
-                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-stone-700">{book.description}</p>
-              </details>
+              <Collapse title="책 소개" className="rounded-xl paper-card border border-stone-200/60 p-4">
+                <p className="whitespace-pre-line text-sm leading-relaxed text-stone-700">{book.description}</p>
+              </Collapse>
             )}
 
             {/* 목차 */}
             {book.toc && book.toc.length > 0 && (
-              <details className="rounded-xl paper-card border border-stone-200/60 p-4">
-                <summary className="cursor-pointer text-xs font-medium text-stone-500">
-                  목차 ({book.toc.length})
-                </summary>
-                <ul className="mt-2 space-y-1 text-sm leading-relaxed text-stone-700">
+              <Collapse title={`목차 (${book.toc.length})`} className="rounded-xl paper-card border border-stone-200/60 p-4">
+                <ul className="space-y-1 text-sm leading-relaxed text-stone-700">
                   {book.toc.map((line, i) => (
                     <li key={i}>{line}</li>
                   ))}
                 </ul>
-              </details>
+              </Collapse>
             )}
 
             {/* 태그 — 기본은 접힘 */}
             {book.tags.length > 0 && (
-              <details className="rounded-xl paper-card border border-stone-200/60 p-4">
-                <summary className="cursor-pointer text-xs font-medium text-stone-500">태그 ({book.tags.length})</summary>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <Collapse title={`태그 (${book.tags.length})`} className="rounded-xl paper-card border border-stone-200/60 p-4">
+              <div className="flex flex-wrap gap-1.5">
                 {book.tags.map((t) => (
                   <span
                     key={t}
@@ -541,7 +544,7 @@ export default function BookDetailPage() {
                   </span>
                 ))}
               </div>
-              </details>
+              </Collapse>
             )}
 
           {book.readingPrompts && (
@@ -560,24 +563,29 @@ export default function BookDetailPage() {
         />
       )}
 
-      {/* 탭 (스크롤 시 상단 고정) */}
-      <div className="paper-texture sticky top-[38px] z-20 mt-3 flex gap-4 border-b border-stone-200 px-5">
-        <button
-          onClick={() => setTab("mindmap")}
-          className={`pb-2 font-serif text-sm tracking-wide ${
-            tab === "mindmap" ? "border-ink text-ink border-b-2 font-bold" : "text-stone-500"
-          }`}
-        >
-          마인드맵
-        </button>
-        <button
-          onClick={() => setTab("review")}
-          className={`pb-2 font-serif text-sm tracking-wide ${
-            tab === "review" ? "border-ink text-ink border-b-2 font-bold" : "text-stone-500"
-          }`}
-        >
-          독후감
-        </button>
+      {/* 탭 (스크롤 시 상단 고정) — 02 밑줄이 고른 탭으로 미끄러진다 */}
+      <div ref={tabInd.ref} className="paper-texture sticky top-[38px] z-20 mt-3 flex gap-4 border-b border-stone-200 px-5">
+        {(
+          [
+            ["mindmap", "마인드맵"],
+            ["review", "독후감"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            data-tab={k}
+            onClick={() => setTab(k)}
+            className={`pb-2 font-serif text-sm tracking-wide transition-colors ${tab === k ? "font-bold text-ink" : "text-stone-500"}`}
+          >
+            {label}
+          </button>
+        ))}
+        {tabInd.style && (
+          <span
+            className="absolute bottom-[-1px] h-[2px] rounded-full bg-[#22335a] transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
+            style={{ left: tabInd.style.left, width: tabInd.style.width }}
+          />
+        )}
       </div>
 
       {/* 콘텐츠: 마인드맵은 화면을 꽉 채우고, 위쪽 sticky 헤더/탭으로 정보로 복귀 가능 */}

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import ReadingCalendar from "./ReadingCalendar";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
 import HabitSheet from "./HabitSheet";
+import CountUp from "../common/CountUp";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, addDays, currentStreak, dailyTotals, dayKey } from "../../lib/readingTime";
 import type { Book, MindMap } from "../../types";
@@ -160,7 +161,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-[13px] font-semibold text-emerald-600">오늘의 독서</span>
                 <span className="flex items-baseline gap-0.5">
-                  <span className="text-[24px] font-bold leading-tight text-stone-900">{todayMin}</span>
+                  <span className="text-[24px] font-bold leading-tight text-stone-900"><CountUp value={todayMin} /></span>
                   <span className="text-[13px] font-semibold text-stone-500">/ {goal}분</span>
                 </span>
                 <span className="truncate text-xs text-stone-500">
@@ -188,7 +189,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
         <div className="paper-card flex flex-col gap-1 rounded-2xl p-4">
           <span className="text-[13px] font-semibold text-amber-600">이번 달 완독</span>
           <span className="flex items-baseline gap-0.5">
-            <span className="text-[28px] font-bold leading-tight text-stone-900">{stats.thisMonth}</span>
+            <span className="text-[28px] font-bold leading-tight text-stone-900"><CountUp value={stats.thisMonth} /></span>
             <span className="text-[15px] font-semibold text-stone-500">권</span>
           </span>
           <span className="text-xs text-stone-500">{diffLabel}</span>
@@ -198,7 +199,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
             마인드맵 노드
           </span>
           <span className="flex items-baseline gap-0.5">
-            <span className="text-[28px] font-bold leading-tight text-stone-900">{stats.nodeCount}</span>
+            <span className="text-[28px] font-bold leading-tight text-stone-900"><CountUp value={stats.nodeCount} /></span>
             <span className="text-[15px] font-semibold text-stone-500">개</span>
           </span>
           <span className="text-xs text-stone-500">책 {stats.mappedBooks}권에 기록</span>

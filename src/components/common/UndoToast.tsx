@@ -17,8 +17,9 @@ export default function UndoToast() {
     >
       <div
         key={item?.id}
-        className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900/95 py-2.5 pl-4 pr-2 text-[14px] text-white shadow-xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(.3,1.3,.5,1)]"
-        style={{ transform: item ? "none" : "translateY(140%)", opacity: item ? 1 : 0 }}
+        className="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900/95 py-2.5 pl-4 pr-2 text-[14px] text-white shadow-xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(.3,1.3,.5,1)]"
+        style={{ transform: item ? "none" : "translateY(140%)", opacity: item ? 1 : 0, pointerEvents: item ? "auto" : "none", visibility: item ? "visible" : "hidden", transitionProperty: "transform, opacity, visibility" }}
+        aria-hidden={!item}
       >
         <span className="truncate">{item?.text}</span>
         <button

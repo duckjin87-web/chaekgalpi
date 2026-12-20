@@ -9,6 +9,7 @@ import BottomTabBar from "./components/common/BottomTabBar";
 import ReadingTimer from "./components/timer/ReadingTimer";
 import ExitGuard from "./components/common/ExitGuard";
 import GoalWatcher from "./components/timer/GoalWatcher";
+import SessionReward from "./components/timer/SessionReward";
 import UndoToast from "./components/common/UndoToast";
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
       <ExitGuard />
       <GoalWatcher />
       <UndoToast />
+      <SessionReward />
       <DataGuard />
     </ErrorBoundary>
   );

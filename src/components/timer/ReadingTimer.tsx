@@ -1,8 +1,9 @@
+import { useRewardStore } from "./SessionReward";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { elapsedMs, useTimerStore } from "../../store/useTimerStore";
 import { useLibraryStore } from "../../store/useLibraryStore";
-import { DEFAULT_GOAL_MIN, fmtClock, fmtDuration, fmtSpeed } from "../../lib/readingTime";
+import { DEFAULT_GOAL_MIN, dailyTotals, dayKey, fmtClock, fmtDuration, fmtSpeed } from "../../lib/readingTime";
 import MindMapEditor from "../mindmap/MindMapEditor";
 import PageWheel from "./PageWheel";
 import PlayPauseIcon from "../common/PlayPauseIcon";
@@ -202,11 +203,25 @@ export default function ReadingTimer() {
     const r = stop();
     setFinishing(false);
     if (!r) return;
+    const fromPage = book?.currentPage ?? 0;
+    const savedPage = page > 0 && page !== (book?.currentPage ?? -1) ? Math.max(0, total ? Math.min(total, page) : page) : undefined;
+    const todayBefore = dailyTotals(useLibraryStore.getState().books).get(dayKey(new Date()))?.sec ?? 0;
+    const startedToday = dayKey(r.startedAt) === dayKey(new Date());
+    useRewardStore.getState().show({
+      title: book?.title ?? "",
+      sec: r.sec,
+      isEbook,
+      fromPage,
+      toPage: savedPage ?? fromPage,
+      total,
+      todaySec: todayBefore + (startedToday ? r.sec : 0),
+      goalSec: (useLibraryStore.getState().dailyGoalMin ?? DEFAULT_GOAL_MIN) * 60,
+    });
     logSession(r.bookId, {
       start: new Date(r.startedAt).toISOString(),
       sec: r.sec,
       // 지난 기록과 같으면(안 움직였으면) 쪽수는 남기지 않음
-      page: page > 0 && page !== (book?.currentPage ?? -1) ? Math.max(0, total ? Math.min(total, page) : page) : undefined,
+      page: savedPage,
       memo: memo.trim() || undefined,
     });
     if (!pathname.startsWith(`/book/${r.bookId}`)) navigate(`/book/${r.bookId}`);

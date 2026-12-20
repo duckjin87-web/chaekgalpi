@@ -457,3 +457,18 @@ button:not(:disabled):active { scale: .96; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   button:not(:disabled):active { scale: 1; }
 }
+
+/* 읽기 마침 카드 */
+@keyframes reward-pop { from { opacity: 0; transform: translateY(24px) scale(.94) } }
+.reward-pop { animation: reward-pop .42s cubic-bezier(.3,1.35,.5,1) both }
+
+/* 폰을 눕혀 화면이 가로로 돌아가도 앱은 세로 그대로 (portraitLock.ts) */
+html.rot-cw, html.rot-ccw, html.rot-cw body, html.rot-ccw body { overflow: hidden; height: 100%; }
+html.rot-cw #root, html.rot-ccw #root {
+  position: fixed; top: 0; left: 0;
+  width: var(--ph); height: var(--pw);
+  overflow-x: hidden; overflow-y: auto;
+  transform-origin: top left;
+}
+html.rot-ccw #root { transform: translateY(var(--ph)) rotate(-90deg); }
+html.rot-cw #root { transform: translateX(var(--pw)) rotate(90deg); }

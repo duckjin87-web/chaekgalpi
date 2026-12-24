@@ -1,18 +1,13 @@
 import { useState, type ReactNode } from "react";
 import type { Book } from "../../types";
 import { startReading, useTimerStore } from "../../store/useTimerStore";
-import { useLibraryStore } from "../../store/useLibraryStore";
-import { useUndoStore } from "../../store/useUndoStore";
 import { Smooth } from "../common/Collapse";
+import SessionTimeline from "./SessionTimeline";
 import { bookTimeStats, fmtDuration, fmtSpeed, remainingInfo } from "../../lib/readingTime";
-
-const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 책 상세 '독서 기록': 진행률(children) · 시간 · 속도 · 남은 분량 · 읽기 시작 · 히스토리를 한 카드에 */
 export default function ReadingLogCard({ book, days, children }: { book: Book; days?: number | null; children?: ReactNode }) {
   const active = useTimerStore((s) => s.active);
-  const removeSession = useLibraryStore((s) => s.removeSession);
-  const [all, setAll] = useState(false);
   // 기록 히스토리는 기본으로 접어 둔다
   const [histOpen, setHistOpen] = useState(false);
 
@@ -20,7 +15,6 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
   const rem = remainingInfo(book);
   const isEbook = book.bookType === "전자책";
   const list = [...(book.sessions ?? [])].reverse();
-  const shown = all ? list : list.slice(0, 5);
   const mine = active?.bookId === book.id;
 
   function onStart() {
@@ -71,60 +65,17 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
         {mine ? "진행 중인 타이머 열기" : "읽기 시작"}
       </button>
 
-      {list.length > 0 && (
-        <button
-          onClick={() => setHistOpen((v) => !v)}
-          aria-expanded={histOpen}
-          className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-2.5 text-[12px] font-semibold text-stone-500"
-        >
-          기록 히스토리 {list.length}개
-          <span className={`transition-transform duration-300 ${histOpen ? "rotate-180" : ""}`}>▾</span>
-        </button>
-      )}
-      {list.length > 0 && (
-        <Smooth open={histOpen}>
-        <ul className="mt-1 divide-y divide-stone-200">
-          {shown.map((s) => {
-            const d = new Date(s.start);
-            return (
-              <li key={s.start} className="flex items-start gap-2 py-2 text-[13px]">
-                <span className="w-[74px] flex-none text-stone-500">
-                  {d.getMonth() + 1}.{d.getDate()} ({WD[d.getDay()]})
-                  <br />
-                  <span className="text-[11px]">
-                    {String(d.getHours()).padStart(2, "0")}:{String(d.getMinutes()).padStart(2, "0")}
-                  </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-stone-800">{s.sec ? fmtDuration(s.sec) : "페이지 기록"}</span>
-                  {s.page != null && <span className="ml-1.5 text-stone-500">{isEbook ? `${s.page}%` : `p.${s.page}`}</span>}
-                  {s.memo && <span className="mt-0.5 block whitespace-pre-wrap text-[12px] text-stone-600">{s.memo}</span>}
-                </span>
-                <button
-                  onClick={() => {
-                    // 13 삭제 되돌리기
-                    const before = book.sessions ?? [];
-                    removeSession(book.id, s.start);
-                    useUndoStore.getState().show("독서 기록 삭제됨", () =>
-                      useLibraryStore.getState().updateBook(book.id, { sessions: before })
-                    );
-                  }}
-                  aria-label="기록 삭제"
-                  className="flex-none px-1 text-stone-300 active:text-red-500"
-                >
-                  ✕
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        </Smooth>
-      )}
-      {histOpen && list.length > 5 && (
-        <button onClick={() => setAll((v) => !v)} className="mt-1 w-full py-1 text-[12px] font-semibold text-emerald-700">
-          {all ? "접기" : `기록 ${list.length}개 모두 보기`}
-        </button>
-      )}
+      <button
+        onClick={() => setHistOpen((v) => !v)}
+        aria-expanded={histOpen}
+        className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-2.5 text-[12px] font-semibold text-stone-500"
+      >
+        읽은 기록 {list.length > 0 ? `${list.length}건` : ""}
+        <span className={`transition-transform duration-300 ${histOpen ? "rotate-180" : ""}`}>▾</span>
+      </button>
+      <Smooth open={histOpen}>
+        <SessionTimeline book={book} />
+      </Smooth>
     </div>
   );
 }

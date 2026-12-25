@@ -29,6 +29,20 @@ import NodeActionBar from "./NodeActionBar";
 import NodeEditPanel, { type NodeEditPanelHandle } from "./NodeEditPanel";
 import NodeStyleSheet from "./NodeStyleSheet";
 import { fileToCompressedDataUrl } from "../../lib/compressImage";
+import { IMPORTANT_COLOR } from "../../theme";
+import {
+  buildNoteModel,
+  chapterAncestor,
+  chapterForPage,
+  findChapters,
+  findTitle,
+  noteText,
+  pageOf,
+  shortLabel,
+} from "../../lib/pageNotes";
+import QuickCaptureBar from "./QuickCaptureBar";
+import NoteListView from "./NoteListView";
+import GlanceView from "./GlanceView";
 
 type FlowNode = Node<MindMapNodeData, MindNodeKind>;
 type Snapshot = { nodes: FlowNode[]; edges: Edge[] };
@@ -255,6 +269,25 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const photoTargetRef = useRef<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [zen, setZen] = useState(false);
+  // 리스트 보기 · 한눈에 보기 · 장별 메뉴
+  const [view, setView] = useState<"map" | "list">("map");
+  const [glance, setGlance] = useState(false);
+  const [chapterMenu, setChapterMenu] = useState(false);
+  const book = useLibraryStore((s) => s.books.find((b) => b.id === bookId));
+  const lastChapterRef = useRef<string | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolH, setToolH] = useState(80);
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setToolH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [lastPage, setLastPage] = useState<number | null>(() => {
+    const pages = (mindMap?.nodes ?? []).map((n) => pageOf(n.data.text)).filter((p): p is number => p != null);
+    return book?.currentPage || (pages.length ? Math.max(...pages) : null);
+  });
 
   // 트리 해석은 연결선과 노드 구성이 바뀔 때만 다시 한다 (드래그 중 매 프레임 계산 방지)
   const nodeIdsKey = nodes.map((n) => n.id).join(",");
@@ -292,6 +325,20 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const branchColors = useMemo(
     () => (preset.rainbow ? branchColorMap(tree) : null),
     [preset.rainbow, tree]
+  );
+
+  // 쪽수 노드 · 장 구조 — 글이나 연결이 바뀔 때만 다시 계산
+  const textKey = nodes.map((n) => `${n.id}\u0001${n.data.text}\u0001${n.data.level ?? ""}\u0001${n.data.important ? 1 : 0}`).join("\u0002");
+  const simpleNodes = useMemo(
+    () => nodes.map((n) => ({ id: n.id, text: n.data.text ?? "", level: n.data.level, type: n.type, important: n.data.important, marker: n.data.marker })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [textKey]
+  );
+  const titleId = useMemo(() => findTitle(simpleNodes, tree), [simpleNodes, tree]);
+  const chapters = useMemo(() => findChapters(simpleNodes, tree, titleId), [simpleNodes, tree, titleId]);
+  const noteModel = useMemo(
+    () => (view === "list" || glance ? buildNoteModel(simpleNodes, tree, book?.title ?? "") : null),
+    [view, glance, simpleNodes, tree, book?.title]
   );
 
   function pushHistory(snapshot: Snapshot) {
@@ -555,9 +602,9 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   }
 
   // 자동 정렬: 뿌리는 제자리에 두고 가지를 프리셋 방향대로 가지런히 다시 놓는다
-  function tidy() {
+  function tidy(nodesArg: FlowNode[] = nodes, edgesArg: Edge[] = edges, record = true) {
     const positions = layoutTree(
-      nodes.map((n) => ({
+      nodesArg.map((n) => ({
         id: n.id,
         x: n.position.x,
         y: n.position.y,
@@ -565,13 +612,147 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         h: n.measured?.height ?? n.height ?? 60,
         collapsed: n.data.collapsed,
       })),
-      edges,
+      edgesArg,
       preset.direction
     );
     if (!positions.size) return;
-    pushHistory(snapshotNow());
+    if (record) pushHistory(snapshotNow());
     setNodes((nds) => nds.map((n) => (positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n)));
     window.setTimeout(() => void fitView({ duration: 400, padding: 0.2 }), 60);
+  }
+
+  // ── 빠른 기록 줄: 쪽수에 맞는 장 아래로 바로 넣는다 ──
+  function quickTarget(page: number | null): string | null {
+    const ch = page != null ? chapterForPage(chapters, page) : null;
+    if (ch) return shortLabel(ch.text, 12);
+    const last = lastChapterRef.current && nodes.some((n) => n.id === lastChapterRef.current) ? lastChapterRef.current : null;
+    if (last) return shortLabel(nodes.find((n) => n.id === last)!.data.text, 12);
+    return titleId ? "제목 아래" : null;
+  }
+  function quickAdd(page: number | null, body: string, important: boolean) {
+    const ch = page != null ? chapterForPage(chapters, page) : null;
+    const last = lastChapterRef.current && nodes.some((n) => n.id === lastChapterRef.current) ? lastChapterRef.current : null;
+    const parentId = ch?.id ?? last ?? titleId;
+    const parent = parentId ? nodes.find((n) => n.id === parentId) : undefined;
+    pushHistory(snapshotNow());
+    let pos: { x: number; y: number };
+    const down = preset.direction === "down";
+    if (parent) {
+      const kids = (tree.children.get(parent.id) ?? []).map((id) => nodes.find((n) => n.id === id)).filter((n): n is FlowNode => !!n);
+      const paged = kids.map((k) => ({ k, p: pageOf(k.data.text) })).filter((x) => x.p != null && page != null && x.p <= page);
+      const prev = paged.sort((a, b) => b.p! - a.p!)[0]?.k;
+      if (prev) {
+        const w = prev.measured?.width ?? prev.width ?? 160;
+        const h = prev.measured?.height ?? prev.height ?? 60;
+        pos = down ? { x: prev.position.x + w + 20, y: prev.position.y } : { x: prev.position.x, y: prev.position.y + h + 12 };
+      } else {
+        pos = getChildPosition(preset.direction, parent, kids.length, parent.measured?.width ?? 160, parent.measured?.height ?? 60, nodes);
+      }
+    } else {
+      const maxY = nodes.reduce((m, n) => Math.max(m, n.position.y + (n.measured?.height ?? 60)), 0);
+      pos = { x: nodes[0]?.position.x ?? 0, y: maxY + 40 };
+    }
+    const baseColor = parent && parent.id !== titleId ? parent.data.color : randomFrom(bookmarkPalette);
+    const node = makeNode("bookmark", pos, baseColor, randomFrom(memoPalette), "medium");
+    node.data.text = noteText(page, body);
+    if (important) {
+      node.data.important = true;
+      node.data.prevColor = node.data.color;
+      node.data.color = IMPORTANT_COLOR;
+    }
+    setNodes((nds) => [
+      ...nds.map((n) => (n.id === parentId && n.data.collapsed ? { ...n, data: { ...n.data, collapsed: false } } : n)),
+      node,
+    ]);
+    if (parentId) setEdges((eds) => addEdge({ id: crypto.randomUUID(), source: parentId, target: node.id }, eds));
+    if (page != null) setLastPage(page);
+    lastChapterRef.current = ch?.id ?? last;
+    showToast(`${page != null ? `P${page} ` : ""}추가 → ${parent ? shortLabel(parent.data.text, 10) : "새 가지"}`);
+    // 새 노드가 그려진 뒤 겹치는 아래 노드를 밀어낸다
+    window.setTimeout(() => {
+      setNodes((nds) => {
+        const moved = pushOverlaps(
+          nds.map((n) => ({
+            id: n.id,
+            x: n.position.x,
+            y: n.position.y,
+            w: n.measured?.width ?? n.width ?? 160,
+            h: n.measured?.height ?? n.height ?? 60,
+            hidden: hiddenIdsRef.current.has(n.id),
+          })),
+          [node.id],
+          treeRef.current,
+          presetDirRef.current
+        );
+        return moved.size ? nds.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n)) : nds;
+      });
+    }, 160);
+  }
+
+  // ── 장별 자동 묶음: 제목 바로 아래 흩어진 쪽수 노드를 쪽 범위에 맞는 장 아래로 옮긴다 ──
+  function groupByChapter() {
+    setChapterMenu(false);
+    if (!titleId) {
+      showToast("제목 노드가 없어 묶을 수 없어요", false);
+      return;
+    }
+    const chIds = new Set(chapters.map((c) => c.id));
+    const loose = nodes.filter((n) => {
+      if (n.id === titleId || chIds.has(n.id) || n.type === "memo") return false;
+      if (pageOf(n.data.text) == null) return false;
+      const par = tree.parent.get(n.id);
+      return (par === titleId || !par) && !chapterAncestor(n.id, tree, chIds);
+    });
+    if (!loose.length) {
+      showToast(chapters.length ? "이미 장별로 묶여 있어요" : "묶을 쪽수 노드가 없어요", false);
+      return;
+    }
+    const before = snapshotNow();
+    let nextNodes = nodes;
+    let nextEdges = edges;
+    let ranged = chapters.filter((c) => c.start != null);
+    if (!ranged.length) {
+      // 장 노드가 없으면 30쪽 단위로 묶음을 만든다
+      const title = nodes.find((n) => n.id === titleId)!;
+      const buckets = [...new Set(loose.map((n) => Math.floor((pageOf(n.data.text)! - 1) / 30)))].sort((a, b) => a - b);
+      const made = buckets.map((b, i) => {
+        const c = makeNode("bookmark", { x: title.position.x + 220, y: title.position.y + i * 70 }, randomFrom(bookmarkPalette), randomFrom(memoPalette), "major");
+        c.data.text = `p.${b * 30 + 1}–${b * 30 + 30}`;
+        return c;
+      });
+      nextNodes = [...nodes, ...made];
+      nextEdges = [...edges, ...made.map((c) => ({ id: crypto.randomUUID(), source: titleId, target: c.id }))];
+      ranged = made.map((c, i) => ({ id: c.id, text: c.data.text, start: buckets[i] * 30 + 1 }));
+    }
+    const moveIds = new Set(loose.map((n) => n.id));
+    const target = new Map(loose.map((n) => [n.id, chapterForPage(ranged, pageOf(n.data.text)!)!.id]));
+    nextEdges = [
+      ...nextEdges.filter((e) => !(moveIds.has(e.target) && (e.source === titleId))),
+      ...loose.map((n) => ({ id: crypto.randomUUID(), source: target.get(n.id)!, target: n.id })),
+    ];
+    pushHistory(before);
+    setNodes(nextNodes);
+    setEdges(nextEdges);
+    showToast(`노드 ${loose.length}개를 장별로 묶었어요`);
+    window.setTimeout(() => tidy(latestRef.current.nodes, latestRef.current.edges, false), 120);
+  }
+
+  function foldChapters(collapse: boolean) {
+    setChapterMenu(false);
+    const ids = new Set(chapters.filter((c) => (tree.children.get(c.id)?.length ?? 0) > 0).map((c) => c.id));
+    if (!ids.size) {
+      showToast("접을 장이 없어요 · 먼저 '장별로 묶기'를 해 보세요", false);
+      return;
+    }
+    pushHistory(snapshotNow());
+    setNodes((nds) => nds.map((n) => (ids.has(n.id) ? { ...n, data: { ...n.data, collapsed: collapse } } : n)));
+    window.setTimeout(() => void fitView({ duration: 400, padding: 0.2 }), 80);
+  }
+
+  function jumpTo(id: string) {
+    setView("map");
+    setGlance(false);
+    window.setTimeout(() => focusNode(id), 60);
   }
 
   // 목차(아웃라인): 트리를 들여쓴 목록으로
@@ -1026,6 +1207,9 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const showActionBar =
     !!selectedNode && !editingId && !isDraggingNode && !styleOpen && !showOutline && !hiddenIds.has(selectedNode.id);
 
+  const showQuick = view === "map" && !editingId && !showActionBar && !styleOpen && !isDraggingNode && !showOutline;
+  const undoBottom = showActionBar && zen ? "bottom-24" : showQuick ? "bottom-[92px]" : "bottom-6";
+
   const toolBtn =
     "rounded border border-stone-300 bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm active:scale-95";
 
@@ -1043,8 +1227,8 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         onPointerLeave={cancelDetachArm}
         onPointerCancel={cancelDetachArm}
       >
-        <div className="absolute left-4 top-4 z-10 flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div ref={toolbarRef} className="absolute left-4 right-14 top-4 z-[35] flex flex-col gap-1.5">
+          <div className={`flex flex-wrap items-center gap-2 ${view === "list" ? "hidden" : ""}`}>
             <button
               onClick={() => handleAddClick("bookmark")}
               className="rounded bg-emerald-800 px-3 py-1.5 text-sm text-white shadow hover:bg-emerald-900"
@@ -1071,11 +1255,46 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
             </select>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button onClick={tidy} className={toolBtn} title="가지를 가지런히 자동 정렬">
-              ✨ 정렬
+            <div className="flex overflow-hidden rounded border border-stone-300 bg-white/90 text-xs shadow-sm">
+              {(
+                [
+                  ["map", "마인드맵"],
+                  ["list", "☰ 리스트"],
+                ] as const
+              ).map(([k, l]) => (
+                <button
+                  key={k}
+                  onClick={() => setView(k)}
+                  className={`px-2 py-1 font-semibold ${view === k ? "bg-stone-800 text-white" : "text-stone-700"}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setGlance(true)} className={toolBtn} title="책 전체를 한눈에">
+              ◎ 한눈에
             </button>
-            <button onClick={() => setShowOutline(true)} className={toolBtn} title="목차로 보기">
-              ☰ 목차
+            <div className="relative">
+              <button onClick={() => setChapterMenu((v) => !v)} className={toolBtn} title="장별로 묶고 접기">
+                📚 장별
+              </button>
+              {chapterMenu && (
+                <div className="absolute left-0 top-8 z-40 w-44 overflow-hidden rounded-xl border border-stone-200 bg-white text-[13px] shadow-xl">
+                  <button onClick={groupByChapter} className="block w-full px-3 py-2.5 text-left active:bg-stone-100">
+                    장별로 묶기
+                    <span className="block text-[11px] text-stone-400">흩어진 쪽수 노드를 장 아래로</span>
+                  </button>
+                  <button onClick={() => foldChapters(true)} className="block w-full border-t border-stone-100 px-3 py-2.5 text-left active:bg-stone-100">
+                    모두 접기
+                  </button>
+                  <button onClick={() => foldChapters(false)} className="block w-full border-t border-stone-100 px-3 py-2.5 text-left active:bg-stone-100">
+                    모두 펼치기
+                  </button>
+                </div>
+              )}
+            </div>
+            <button onClick={() => tidy()} className={toolBtn} title="가지를 가지런히 자동 정렬">
+              ✨ 정렬
             </button>
             <button onClick={toggleZen} className={toolBtn} title="전체 화면으로 집중">
               {zen ? "⤡ 닫기" : "⤢ 전체화면"}
@@ -1140,8 +1359,16 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         >
           <Background />
           <Controls position="top-right" />
-          <MiniMap />
+          <MiniMap style={showQuick ? { marginBottom: 92 } : undefined} />
         </ReactFlow>
+
+        {view === "list" && noteModel && <NoteListView groups={noteModel.groups} onJump={jumpTo} topPad={toolH + 24} />}
+
+        {showQuick && <QuickCaptureBar lastPage={lastPage} target={quickTarget} onAdd={quickAdd} />}
+
+        {glance && noteModel && (
+          <GlanceView title={noteModel.title} groups={noteModel.groups} onClose={() => setGlance(false)} onJump={jumpTo} />
+        )}
 
         {showOutline && (
           <OutlinePanel rows={outlineRows()} onPick={focusNode} onClose={() => setShowOutline(false)} />
@@ -1150,14 +1377,14 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         {/* 좌측 하단: 실행취소/다시실행 물리 버튼 (Ctrl+Z / Ctrl+Shift+Z 보조) */}
         <button
           onClick={undo}
-          className={`nodrag absolute ${showActionBar && zen ? "bottom-24" : "bottom-6"} left-6 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
+          className={`nodrag absolute ${undoBottom} left-6 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
           title="실행취소 (Ctrl+Z)"
         >
           ↩︎
         </button>
         <button
           onClick={redo}
-          className={`nodrag absolute ${showActionBar && zen ? "bottom-24" : "bottom-6"} left-20 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
+          className={`nodrag absolute ${undoBottom} left-20 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-stone-400 bg-white text-xl text-stone-700 shadow-lg opacity-80 transition-opacity hover:opacity-100`}
           title="다시실행 (Ctrl+Shift+Z)"
         >
           ↪︎

@@ -42,6 +42,7 @@ export default function ReadingTimer() {
   const navigate = useNavigate();
   const [, tick] = useState(0);
   const [finishing, setFinishing] = useState(false);
+  const [askCancel, setAskCancel] = useState(false);
   const [page, setPage] = useState(0);
   const [memo, setMemo] = useState("");
   // 타이머 아래로 스크롤하면 그 책의 마인드맵 — 처음 내려갈 때 한 번만 그린다
@@ -227,10 +228,15 @@ export default function ReadingTimer() {
     if (!pathname.startsWith(`/book/${r.bookId}`)) navigate(`/book/${r.bookId}`);
   }
 
+  // 취소 → '중단하시겠습니까?' → 예: 기록하지 않고 끝내고 메인 화면으로
   function cancelAll() {
-    if (!window.confirm("이번 독서 시간을 기록하지 않고 버릴까요?")) return;
+    setAskCancel(true);
+  }
+  function confirmCancel() {
+    setAskCancel(false);
     setFinishing(false);
     discard();
+    navigate("/");
   }
 
   return (
@@ -492,6 +498,22 @@ export default function ReadingTimer() {
             <button onClick={save} className="flex-[2] rounded-xl bg-emerald-600 py-3 text-[15px] font-bold text-white">
               기록 저장
             </button>
+          </div>
+        </div>
+      )}
+      {askCancel && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/40 px-8" onClick={() => setAskCancel(false)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div id="cancel-title" className="text-[17px] font-bold text-stone-900">중단하시겠습니까?</div>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-stone-500">이번 독서 시간은 기록되지 않고<br />메인 화면으로 돌아가요.</p>
+            <div className="mt-4 flex gap-2">
+              <button onClick={() => setAskCancel(false)} className="flex-1 rounded-xl bg-stone-100 py-3 text-[15px] font-semibold text-stone-700">
+                아니요
+              </button>
+              <button onClick={confirmCancel} className="flex-1 rounded-xl bg-red-500 py-3 text-[15px] font-bold text-white">
+                예
+              </button>
+            </div>
           </div>
         </div>
       )}

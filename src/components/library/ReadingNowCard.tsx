@@ -21,7 +21,7 @@ export default function ReadingNowCard({ book }: { book: Book }) {
   const pct = r.total > 0 ? Math.min(100, Math.round((r.current / r.total) * 100)) : 0;
 
   return (
-    <div className="w-[300px] max-w-[84vw] flex-none snap-start">
+    <div className="w-[300px] max-w-[84vw] flex-none">
       <div className="paper-card overflow-hidden rounded-2xl">
         {/* 며칠째 · 현재 쪽수 */}
         <div className="flex items-baseline justify-between bg-stone-900 px-4 pb-2 pt-3 text-amber-400">

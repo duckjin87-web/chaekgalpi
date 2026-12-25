@@ -7,6 +7,7 @@ import LibraryToolbar from "../components/library/LibraryToolbar";
 import ThreeTierShelf from "../components/library/ThreeTierShelf";
 import JournalSummary from "../components/library/JournalSummary";
 import ReadingNowCard from "../components/library/ReadingNowCard";
+import SwipeRow from "../components/common/SwipeRow";
 import TLink from "../components/common/TLink";
 
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
@@ -114,11 +115,11 @@ export default function LibraryPage() {
             <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중</p>
             <span className="text-[12px] text-stone-500">{readingBooks.length}권 · ▶ 눌러 바로 읽기</span>
           </div>
-          <div className="stagger -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-3 pt-1">
+          <SwipeRow className="stagger">
             {readingBooks.map((book) => (
               <ReadingNowCard key={book.id} book={book} />
             ))}
-          </div>
+          </SwipeRow>
         </div>
       )}
 

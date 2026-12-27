@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Book, BookStatus, ReadingPrompts } from "../../types";
 import { searchBooksByTitle, fetchBookByIsbn, type BookSearchResult } from "../../lib/bookSearch";
 import { cleanTitle } from "../../lib/wishEnrich";
+import { useLibraryStore } from "../../store/useLibraryStore";
+import { findDuplicate, statusLabel } from "../../lib/bookDup";
 import { fetchReadingPrompts, generateReadingPrompts } from "../../lib/readingPrompts";
 
 interface AddBookModalProps {
@@ -18,6 +20,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
   const [isbn, setIsbn] = useState("");
   const [coverUrl, setCoverUrl] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<BookStatus>("읽고싶음");
+  const [dupMsg, setDupMsg] = useState<string | null>(null);
   const [tagsInput, setTagsInput] = useState("");
 
   const [results, setResults] = useState<BookSearchResult[]>([]);
@@ -166,6 +169,14 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
 
   function handleSubmit() {
     if (!title.trim()) return;
+    // 읽고 싶은 책은 같은 제목이 이미 있으면 저장하지 않는다
+    if (status === "읽고싶음") {
+      const dup = findDuplicate(useLibraryStore.getState().books, { title: title.trim(), author: author.trim(), isbn: isbn.trim() || undefined });
+      if (dup) {
+        setDupMsg(`“${dup.title}”은(는) 이미 등록된 책입니다 (${statusLabel(dup.status)}).`);
+        return;
+      }
+    }
     onAdd({
       title: title.trim(),
       author: author.trim(),
@@ -199,7 +210,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
               autoFocus
               className="w-full rounded border border-stone-300 px-2 py-1 text-sm"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => { setTitle(e.target.value); setDupMsg(null); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -404,6 +415,11 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
             </p>
           )}
         </div>
+        {dupMsg && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] font-semibold text-red-700">
+            {dupMsg}
+          </div>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <button onClick={onClose} className="rounded px-3 py-1 text-sm text-stone-500 hover:bg-stone-100">
             취소

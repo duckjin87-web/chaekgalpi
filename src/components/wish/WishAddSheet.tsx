@@ -3,6 +3,7 @@ import type { Book } from "../../types";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { searchBooksByTitle, type BookSearchResult } from "../../lib/bookSearch";
 import { cleanTitle, fillFrom, normTitle } from "../../lib/wishEnrich";
+import { findDuplicate, statusLabel } from "../../lib/bookDup";
 
 interface WishAddSheetProps {
   onClose: () => void;
@@ -22,13 +23,10 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
 
   /** 같은 책이 이미 있으면 그 책 (제목이 같거나 ISBN 이 같으면) */
   function findDup(t: string, isbn?: string): Book | undefined {
-    const key = normTitle(cleanTitle(t));
-    return books.find((b) => (isbn && b.isbn && b.isbn === isbn) || normTitle(cleanTitle(b.title)) === key);
+    return findDuplicate(books, { title: t, isbn });
   }
   function dupText(b: Book): string {
-    return b.status === "읽고싶음"
-      ? `“${cleanTitle(b.title)}”은(는) 이미 추가된 책입니다.`
-      : `“${cleanTitle(b.title)}”은(는) 이미 서재에 있는 책입니다 (${b.status === "읽는중" ? "읽는 중" : "완독"}).`;
+    return `“${cleanTitle(b.title)}”은(는) 이미 등록된 책입니다 (${statusLabel(b.status)}).`;
   }
   const [title, setTitle] = useState("");
   const [phase, setPhase] = useState<"input" | "searching" | "pick">("input");

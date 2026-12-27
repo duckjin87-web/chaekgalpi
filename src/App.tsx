@@ -10,6 +10,7 @@ import ReadingTimer from "./components/timer/ReadingTimer";
 import ExitGuard from "./components/common/ExitGuard";
 import GoalWatcher from "./components/timer/GoalWatcher";
 import SessionReward from "./components/timer/SessionReward";
+import WishDoneCleaner from "./components/wish/WishDoneCleaner";
 import UndoToast from "./components/common/UndoToast";
 
 export default function App() {
@@ -26,6 +27,7 @@ export default function App() {
       <ExitGuard />
       <GoalWatcher />
       <UndoToast />
+      <WishDoneCleaner />
       <SessionReward />
       <DataGuard />
     </ErrorBoundary>

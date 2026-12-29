@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { countsOf, downloadJson, readRaw } from "../lib/backup";
 import {
   EMAIL_RE,
+  loadAuto,
+  loadAutoLog,
   loadEmail,
+  saveAuto,
   saveEmail,
   sendBackupEmail,
   serverConfigured,
@@ -14,6 +17,8 @@ export default function BackupPanel() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [auto, setAuto] = useState(loadAuto);
+  const autoLog = loadAutoLog();
 
   useEffect(() => {
     void serverConfigured().then(setConfigured);
@@ -101,6 +106,29 @@ export default function BackupPanel() {
         >
           {sending ? "보내는 중…" : "메일로 보내기"}
         </button>
+
+        {/* 자동 백업 */}
+        <label className="mt-3 flex items-start gap-2.5 rounded-lg border border-stone-200 bg-white/70 px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={auto}
+            onChange={(e) => {
+              setAuto(e.target.checked);
+              saveAuto(e.target.checked);
+              if (e.target.checked && emailValid) saveEmail(email.trim());
+            }}
+            className="mt-0.5 h-4 w-4 accent-emerald-700"
+          />
+          <span className="text-[12px] leading-relaxed text-stone-700">
+            <b>앱을 열 때 자동으로 메일 백업</b> (하루 한 번)
+            <br />
+            <span className="text-stone-500">
+              {loadEmail() ? `받는 주소: ${loadEmail()}` : "위 주소로 한 번 '메일로 보내기'를 하면 그 주소로 자동 백업돼요."}
+              {autoLog &&
+                ` · 마지막 자동 백업 ${new Date(autoLog.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })} ${autoLog.ok ? `성공 (책 ${autoLog.books}권)` : `실패: ${autoLog.error}`}`}
+            </span>
+          </span>
+        </label>
       </section>
     </div>
   );

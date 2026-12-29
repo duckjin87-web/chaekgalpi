@@ -116,7 +116,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const stamp = seoulStamp();
-  const kind = "백업";
+  const kind = String(req.headers["x-backup-kind"] ?? "") === "auto" ? "자동 백업" : "백업";
   const titles = books
     .map((b) => `  · ${String(b?.title ?? "(제목 없음)").slice(0, 80)}`)
     .slice(0, 60)

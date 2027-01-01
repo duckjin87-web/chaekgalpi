@@ -18,15 +18,15 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
   const mine = active?.bookId === book.id;
 
   function onStart() {
-    startReading(book.id);
+    void startReading(book.id);
   }
 
   return (
-    <div className="paper-card rounded-xl border border-stone-200/60 p-4">
+    <div className="paper-card p-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-stone-500">독서 기록</span>
-        <span className="text-xs text-stone-500">
-          {days != null && <b className="font-semibold text-amber-600">{days}일째</b>}
+        <h2 className="card-title">독서 기록</h2>
+        <span className="text-[13px] text-stone-500">
+          {days != null && <b className="font-semibold text-emerald-700">{days}일째</b>}
           {stats.count > 0 && ` · ${stats.count}회`}
         </span>
       </div>
@@ -45,19 +45,19 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
           },
           { label: "완독까지", value: stats.etaSec ? `약 ${fmtDuration(stats.etaSec)}` : rem.total > 0 && rem.left === 0 ? "완료" : "–" },
         ].map((x) => (
-          <div key={x.label} className="rounded-xl bg-stone-900/[0.04] px-3 py-2">
-            <div className="text-[11px] text-stone-500">{x.label}</div>
+          <div key={x.label} className="stat">
+            <div className="text-[12px] text-stone-500">{x.label}</div>
             <div className="text-[15px] font-bold leading-snug text-ink">{x.value}</div>
           </div>
         ))}
       </div>
       {!stats.perHour && (
-        <p className="mt-1.5 text-[11px] text-stone-400">타이머로 5분 이상 읽으면 속도와 완독까지 남은 시간을 계산해요.</p>
+        <p className="mt-1.5 text-[12px] text-stone-400">타이머로 5분 이상 읽으면 속도와 완독까지 남은 시간을 계산해요.</p>
       )}
 
       <button
         onClick={onStart}
-        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-[15px] font-bold text-white shadow-sm active:opacity-80"
+        className="btn btn-primary mt-3 w-full"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M8 5v14l11-7z" />
@@ -68,7 +68,7 @@ export default function ReadingLogCard({ book, days, children }: { book: Book; d
       <button
         onClick={() => setHistOpen((v) => !v)}
         aria-expanded={histOpen}
-        className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-2.5 text-[12px] font-semibold text-stone-500"
+        className="mt-3 flex w-full items-center justify-between border-t border-stone-200 pt-3 text-[13px] font-semibold text-stone-600"
       >
         읽은 기록 {list.length > 0 ? `${list.length}건` : ""}
         <span className={`transition-transform duration-300 ${histOpen ? "rotate-180" : ""}`}>▾</span>

@@ -3,9 +3,10 @@
   "functions": {
     "api/book-search.ts": { "maxDuration": 20 },
     "api/book-spine.ts": { "maxDuration": 30 },
-    "api/library.ts": { "maxDuration": 60 }
+    "api/library.ts": { "maxDuration": 60 },
+    "api/reading-prompts.ts": { "maxDuration": 30 }
   },
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|icons/).*)", "destination": "/index.html" }
   ]
 }

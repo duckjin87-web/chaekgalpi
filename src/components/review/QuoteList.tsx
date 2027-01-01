@@ -2,18 +2,21 @@ import { useRef, useState } from "react";
 import { fileToCompressedDataUrl } from "../../lib/compressImage";
 import type { Quote, QuoteColor } from "../../types";
 import PhotoLightbox from "../common/PhotoLightbox";
+import { notify, useUndoStore } from "../../store/useUndoStore";
 
 interface QuoteListProps {
   quotes: Quote[];
   onChange: (quotes: Quote[]) => void;
+  /** 지운 구절 되돌리기 */
+  onRestore: (quote: Quote) => void;
 }
 
-const COLOR_STYLES: Record<QuoteColor, { bar: string; bg: string; label: string }> = {
-  yellow: { bar: "bg-yellow-300", bg: "bg-yellow-50", label: "기억할 것" },
-  blue: { bar: "bg-sky-400", bg: "bg-sky-50", label: "의문" },
-  pink: { bar: "bg-pink-400", bg: "bg-pink-50", label: "좋아하는 문장" },
-  green: { bar: "bg-emerald-400", bg: "bg-emerald-50", label: "동의" },
-  cream: { bar: "bg-stone-300", bg: "bg-stone-50", label: "일반" },
+const COLOR_STYLES: Record<QuoteColor, { bar: string; border: string; bg: string; label: string }> = {
+  yellow: { bar: "bg-yellow-300", border: "border-yellow-300", bg: "bg-yellow-50", label: "기억할 것" },
+  blue: { bar: "bg-sky-400", border: "border-sky-400", bg: "bg-sky-50", label: "의문" },
+  pink: { bar: "bg-pink-400", border: "border-pink-400", bg: "bg-pink-50", label: "좋아하는 문장" },
+  green: { bar: "bg-emerald-400", border: "border-emerald-400", bg: "bg-emerald-50", label: "동의" },
+  cream: { bar: "bg-stone-300", border: "border-stone-300", bg: "bg-stone-50", label: "일반" },
 };
 
 function extractPage(text: string): string | undefined {
@@ -35,7 +38,7 @@ function formatDate(iso: string): string {
   return `${String(d.getFullYear()).slice(2)}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-export default function QuoteList({ quotes, onChange }: QuoteListProps) {
+export default function QuoteList({ quotes, onChange, onRestore }: QuoteListProps) {
   const [text, setText] = useState("");
   const [page, setPage] = useState("");
   const [color, setColor] = useState<QuoteColor>("yellow");
@@ -52,7 +55,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
       const p = extractPage(clip);
       if (p && !page) setPage(p);
     } catch {
-      alert("클립보드 접근이 거부됐어요. 직접 붙여넣기(Ctrl+V)로 넣어주세요.");
+      notify("클립보드를 읽을 수 없어요. 글칸을 길게 눌러 붙여 넣어 주세요.");
     }
   }
 
@@ -61,7 +64,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
     try {
       setPhotoUrl(await fileToCompressedDataUrl(file));
     } catch {
-      alert("이미지를 불러오지 못했어요.");
+      notify("이미지를 불러오지 못했어요.");
     } finally {
       setUploading(false);
     }
@@ -86,8 +89,9 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
   }
 
   function remove(id: string) {
-    if (!confirm("이 구절을 삭제할까요?")) return;
+    const gone = quotes.find((q) => q.id === id);
     onChange(quotes.filter((q) => q.id !== id));
+    if (gone) useUndoStore.getState().show("구절 삭제됨", () => onRestore(gone));
   }
 
   function setQuoteColor(id: string, next: QuoteColor) {
@@ -96,21 +100,21 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
 
   return (
     <div>
-      <h3 className="font-serif text-sm font-semibold text-stone-700">구절·하이라이트</h3>
+      <h3 className="card-title">구절 · 하이라이트</h3>
 
-      <div className="mt-2 rounded-lg border border-stone-200 bg-white/70 p-3 shadow-sm">
+      <div className="mt-2">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <button
             onClick={handlePaste}
-            className="bg-ink rounded-sm px-2.5 py-1 text-xs tracking-wide text-white shadow"
+            className="btn btn-sm btn-secondary"
           >
-            📋 붙여넣기
+            붙여넣기
           </button>
           <button
             onClick={() => fileRef.current?.click()}
-            className="rounded-sm border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-700"
+            className="btn btn-sm btn-secondary"
           >
-            📷 사진 첨부
+            사진 첨부
           </button>
           <input
             ref={fileRef}
@@ -128,7 +132,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
               <button
                 key={c}
                 onClick={() => setColor(c)}
-                className={`h-5 w-5 rounded-full ${COLOR_STYLES[c].bar} ${color === c ? "ring-2 ring-stone-500 ring-offset-1" : "border border-stone-300"}`}
+                className={`h-7 w-7 rounded-full ${COLOR_STYLES[c].bar} ${color === c ? "ring-2 ring-stone-500 ring-offset-1" : "border border-stone-300"}`}
                 title={COLOR_STYLES[c].label}
               />
             ))}
@@ -139,14 +143,14 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
           onChange={(e) => setText(e.target.value)}
           rows={4}
           placeholder="전자책에서 복사한 문장을 붙여넣거나 직접 적어보세요."
-          className="w-full rounded border border-stone-300 p-2 text-sm leading-relaxed"
+          className="field w-full leading-relaxed"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input
             value={page}
             onChange={(e) => setPage(e.target.value)}
             placeholder="페이지/진행률"
-            className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
+            className="field min-w-0 flex-1"
           />
           {photoUrl && (
             <>
@@ -165,7 +169,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
           <button
             onClick={add}
             disabled={!text.trim()}
-            className="bg-ink rounded-sm px-3 py-1 text-xs text-white shadow disabled:opacity-40"
+            className="btn btn-sm btn-primary h-11"
           >
             추가
           </button>
@@ -173,7 +177,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
       </div>
 
       {quotes.length === 0 ? (
-        <p className="pt-3 text-center text-xs italic text-stone-400">
+        <p className="pt-3 helper text-center">
           저장한 구절이 없어요. 위에서 첫 문장을 담아보세요.
         </p>
       ) : (
@@ -183,14 +187,14 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
             return (
               <li
                 key={q.id}
-                className={`relative flex gap-2 rounded-md border-l-4 ${style.bar} ${style.bg} p-3 shadow-sm`}
+                className={`relative flex gap-2 rounded-[var(--r-ctl)] border-l-4 ${style.border} ${style.bg} p-3`}
               >
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-stone-800">
                     {q.text}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
-                    {q.page && <span className="rounded bg-white/60 px-1.5 py-0.5">📖 {q.page}</span>}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-stone-500">
+                    {q.page && <span className="rounded bg-white/60 px-1.5 py-0.5">{q.page}</span>}
                     <span>{formatDate(q.createdAt)}</span>
                     <span>· {style.label}</span>
                   </div>
@@ -207,7 +211,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
                   <select
                     value={q.color}
                     onChange={(e) => setQuoteColor(q.id, e.target.value as QuoteColor)}
-                    className="rounded border border-stone-200 bg-white/60 px-1 py-0.5 text-[10px]"
+                    className="rounded-lg border border-stone-200 bg-white/60 px-1 py-1 text-[12px]"
                   >
                     {(Object.keys(COLOR_STYLES) as QuoteColor[]).map((c) => (
                       <option key={c} value={c}>
@@ -215,7 +219,7 @@ export default function QuoteList({ quotes, onChange }: QuoteListProps) {
                       </option>
                     ))}
                   </select>
-                  <button onClick={() => remove(q.id)} className="text-[10px] text-red-400">
+                  <button onClick={() => remove(q.id)} className="px-1 py-1.5 text-[12px] text-red-500">
                     삭제
                   </button>
                 </div>

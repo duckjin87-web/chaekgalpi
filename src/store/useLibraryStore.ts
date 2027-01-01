@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Book, MindMap, MindMapEdge, MindMapNode, ReadingSession, Review } from "../types";
 import { seedBooks, seedMindMaps, seedReviews } from "../data/seed";
-import { libraryStorage } from "../lib/persistStorage";
+import { LIBRARY_KEY, changedElsewhere, createLibraryStorage } from "../lib/persistStorage";
+import { normalizeLibrary } from "../lib/normalizeLibrary";
 import {
   bookmarkColors,
   memoColors,
@@ -155,13 +156,18 @@ export const useLibraryStore = create<LibraryState>()(
         bookId: string,
         patch: { nodes?: MindMapNode[]; edges?: MindMapEdge[]; layoutPreset?: string }
       ) =>
-        set((state: LibraryState) => ({
-          mindMaps: state.mindMaps.map((m: MindMap) =>
-            m.bookId === bookId
-              ? { ...m, ...patch, updatedAt: new Date().toISOString() }
-              : m
-          ),
-        })),
+        set((state: LibraryState) => {
+          const updatedAt = new Date().toISOString();
+          if (state.mindMaps.some((m) => m.bookId === bookId)) {
+            return { mindMaps: state.mindMaps.map((m: MindMap) => (m.bookId === bookId ? { ...m, ...patch, updatedAt } : m)) };
+          }
+          // 마인드맵이 없는 책(옛 데이터)이면 새로 만들어 저장한다 — 지워진 책이면 무시
+          const book = state.books.find((b) => b.id === bookId);
+          if (!book) return state;
+          return {
+            mindMaps: [...state.mindMaps, { id: crypto.randomUUID(), bookId, title: `${book.title} 마인드맵`, nodes: [], edges: [], ...patch, updatedAt }],
+          };
+        }),
 
       getReview: (bookId: string) =>
         get().reviews.find((r: Review) => r.bookId === bookId),
@@ -201,7 +207,11 @@ export const useLibraryStore = create<LibraryState>()(
         set((state: LibraryState) => ({
           books: state.books.map((b: Book) => {
             if (b.id !== bookId) return b;
-            const sessions = [...(b.sessions ?? []), sess].sort((x, y) => x.start.localeCompare(y.start));
+            // 시작 시각이 같은 기록이 있으면 1ms 밀어 둘 다 남긴다
+            const prev = b.sessions ?? [];
+            let start = sess.start;
+            while (prev.some((x) => x.start === start)) start = new Date(new Date(start).getTime() + 1).toISOString();
+            const sessions = [...prev, { ...sess, start }].sort((x, y) => x.start.localeCompare(y.start));
             const patch: Partial<Book> = { sessions };
             if (sess.page != null && sess.page > (b.currentPage ?? 0)) patch.currentPage = sess.page;
             if (b.status === "읽고싶음") {
@@ -273,9 +283,18 @@ export const useLibraryStore = create<LibraryState>()(
       reshuffleMemoPalette: () => set({ memoPalette: shuffleMemoPalette() }),
     }),
     {
-      name: "chaekgalpi-library",
-      // localStorage + IndexedDB 백업(쓰기 실패 감지 포함). 키 이름은 바꾸지 말 것.
-      storage: libraryStorage,
+      // 키 이름은 바꾸지 말 것 (바꾸면 기존 데이터가 안 보인다)
+      name: LIBRARY_KEY,
+      storage: createLibraryStorage<LibraryState>(),
+      merge: (saved, current) => normalizeLibrary(saved, current),
     }
   )
 );
+
+// 설치 앱과 브라우저 탭을 함께 열어 두면, 오래된 창이 새 내용을 덮어쓸 수 있다.
+// 다른 창에서 저장하면 바로 다시 읽어 늘 같은 내용을 보게 한다.
+const syncFromOtherWindow = () => {
+  if (changedElsewhere()) void useLibraryStore.persist.rehydrate();
+};
+window.addEventListener("storage", (e) => e.key === LIBRARY_KEY && syncFromOtherWindow());
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && syncFromOtherWindow());

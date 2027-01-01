@@ -32,7 +32,7 @@ export default function QuickCaptureBar({
       <div className="mb-1 flex min-h-[18px] flex-wrap items-center gap-1.5 px-1 text-[11.5px] text-stone-500">
         {r ? (
           <>
-            {r.page != null && <span className="rounded-md bg-[#eef1f8] px-1.5 font-extrabold text-[#22335a]">P{r.page}</span>}
+            {r.page != null && <span className="rounded-md bg-emerald-50 px-1.5 font-extrabold text-emerald-700">P{r.page}</span>}
             {r.auto && <span>쪽수 이어서 ·</span>}
             <span className="min-w-0 truncate">{r.text}</span>
             {where && <span className="flex-none text-emerald-700">→ {where}</span>}
@@ -47,7 +47,7 @@ export default function QuickCaptureBar({
           onClick={() => setStar((s) => !s)}
           aria-pressed={star}
           aria-label="중요 표시"
-          className={`grid h-10 w-10 flex-none place-items-center rounded-xl text-[16px] ${star ? "bg-amber-300 text-stone-900" : "bg-stone-100 text-stone-400"}`}
+          className={`grid h-11 w-11 flex-none place-items-center rounded-[var(--r-ctl)] text-[16px] ${star ? "bg-amber-300 text-stone-900" : "bg-stone-100 text-stone-400"}`}
         >
           ★
         </button>
@@ -56,9 +56,9 @@ export default function QuickCaptureBar({
           onChange={(e) => setV(e.target.value)}
           enterKeyHint="send"
           placeholder="45 행동하면 반드시 무언가가 변한다"
-          className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-[#f7f5f1] px-3 py-2 text-[16px]"
+          className="field min-w-0 flex-1"
         />
-        <button type="submit" disabled={!r} className="h-10 flex-none rounded-xl bg-[#22335a] px-3.5 text-[14px] font-bold text-white disabled:opacity-40">
+        <button type="submit" disabled={!r} className="btn btn-sm btn-primary h-11 flex-none">
           추가
         </button>
       </form>

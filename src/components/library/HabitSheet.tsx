@@ -65,18 +65,18 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
   const todayKey = dayKey(today);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-label="독서 습관"
-        className="paper-texture flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl shadow-2xl sm:rounded-3xl"
+        className="sheet paper-texture flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-stone-200 px-4 py-3">
           <button onClick={() => {
               setSlide("slide-from-left");
               setCursor(new Date(y, m - 1, 1));
-            }} aria-label="이전 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+            }} aria-label="이전 달" className="btn-icon text-xl">
             ‹
           </button>
           <div className="flex-1 text-center">
@@ -90,10 +90,10 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
           <button onClick={() => {
               setSlide("slide-from-right");
               setCursor(new Date(y, m + 1, 1));
-            }} aria-label="다음 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+            }} aria-label="다음 달" className="btn-icon text-xl">
             ›
           </button>
-          <button onClick={onClose} aria-label="닫기" className="ml-1 grid h-9 w-9 place-items-center rounded-full text-lg text-stone-500 active:bg-stone-200">
+          <button onClick={onClose} aria-label="닫기" className="btn-icon text-lg">
             ✕
           </button>
         </div>
@@ -105,7 +105,7 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
               { v: `${best}일`, l: "최장 연속" },
               { v: readDays ? fmtDuration(monthSec / readDays) : "–", l: "읽은 날 평균" },
             ].map((x) => (
-              <div key={x.l} className="paper-card rounded-xl p-3 text-center">
+              <div key={x.l} className="paper-card p-3 text-center">
                 <div className="text-[18px] font-bold text-ink">{x.v}</div>
                 <div className="text-[11px] text-stone-500">{x.l}</div>
               </div>
@@ -149,7 +149,7 @@ export default function HabitSheet({ books, onClose }: { books: Book[]; onClose:
             목표 달성
           </div>
 
-          <div className="paper-card mt-5 flex items-center gap-3 rounded-xl p-4">
+          <div className="paper-card mt-5 flex items-center gap-3 p-4">
             <div className="flex-1">
               <div className="text-[14px] font-semibold text-ink">하루 독서 목표</div>
               <div className="text-[12px] text-stone-500">채우는 순간 ‘오늘의 독서 완료’ 도장이 찍혀요</div>

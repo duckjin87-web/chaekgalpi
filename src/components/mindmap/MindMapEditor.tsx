@@ -16,7 +16,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useLibraryStore } from "../../store/useLibraryStore";
-import type { MindMapNodeData, MindNodeKind, NodeLevel } from "../../types";
+import type { MindMap, MindMapNodeData, MindNodeKind, NodeLevel } from "../../types";
 import BookmarkNode from "./BookmarkNode";
 import MemoNode from "./MemoNode";
 import TapeEdge from "./TapeEdge";
@@ -80,6 +80,50 @@ function makeNode(
     // (기본값을 넣어두면 입력 전에 지워야 해서 번거롭다)
     data: { text: "", color: bookmarkColor, memo: "", attachments: [], level },
   };
+}
+
+type Stored = Pick<MindMap, "nodes" | "edges">;
+
+/** 저장된 마인드맵 → 화면의 노드와 선 */
+function fromStored(m?: MindMap): Snapshot {
+  const nodes = (m?.nodes ?? []).map((n) => ({
+    id: n.id,
+    type: (n.type ?? "bookmark") as MindNodeKind,
+    position: n.position,
+    // 일반 노드는 글에 맞춰 자동 크기 — 손으로 조절한 노드와 메모만 저장된 크기를 쓴다
+    ...(keepsSize(n) && n.width ? { width: n.width } : {}),
+    ...(keepsHeight(n) && n.height ? { height: n.height } : {}),
+    data: n.data,
+  }));
+  const memo = new Set(nodes.filter((n) => n.type === "memo").map((n) => n.id));
+  const edges = (m?.edges ?? []).map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    type: memo.has(e.source) || memo.has(e.target) ? "tape" : undefined,
+  }));
+  return { nodes, edges };
+}
+
+/** 저장할 내용이 같은지 (고르기 · 화면 크기 재기 같은 변화는 무시) */
+function sameStored(a: Stored, b: Stored): boolean {
+  return (
+    a.nodes.length === b.nodes.length &&
+    a.edges.length === b.edges.length &&
+    a.nodes.every((n, i) => {
+      const m = b.nodes[i];
+      return (
+        n.id === m.id &&
+        n.type === m.type &&
+        n.data === m.data &&
+        n.position.x === m.position.x &&
+        n.position.y === m.position.y &&
+        n.width === m.width &&
+        n.height === m.height
+      );
+    }) &&
+    a.edges.every((e, i) => e.id === b.edges[i].id && e.source === b.edges[i].source && e.target === b.edges[i].target)
+  );
 }
 
 /** 크기를 저장해 두는 노드: 메모(포스트잇)와 손으로 크기를 조절한 노드 */
@@ -186,42 +230,10 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const { screenToFlowPosition, fitView, setCenter, getZoom } = useReactFlow();
   const preset = getPreset(mindMap?.layoutPreset);
 
-  const nodeKindLookup = useMemo(() => {
-    const map = new Map<string, MindNodeKind>();
-    (mindMap?.nodes ?? []).forEach((n) => map.set(n.id, (n.type ?? "bookmark") as MindNodeKind));
-    return map;
-  }, [mindMap?.id]);
-
-  const initialNodes = useMemo<FlowNode[]>(
-    () =>
-      (mindMap?.nodes ?? []).map((n) => ({
-        id: n.id,
-        type: (n.type ?? "bookmark") as MindNodeKind,
-        position: n.position,
-        // 일반 노드는 글에 맞춰 자동 크기 — 손으로 조절한 노드와 메모만 저장된 크기를 쓴다
-        ...(keepsSize(n) && n.width ? { width: n.width } : {}),
-        ...(keepsHeight(n) && n.height ? { height: n.height } : {}),
-        data: n.data,
-      })),
-    [mindMap?.id]
-  );
-  const initialEdges = useMemo<Edge[]>(
-    () =>
-      (mindMap?.edges ?? []).map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        type:
-          nodeKindLookup.get(e.source) === "memo" || nodeKindLookup.get(e.target) === "memo"
-            ? "tape"
-            : undefined,
-      })),
-    [mindMap?.id]
-  );
+  const [{ nodes: initialNodes, edges: initialEdges }] = useState(() => fromStored(mindMap));
 
   const [nodes, setNodes, onNodesChangeBase] = useNodesState<FlowNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
-  const skipFirstSave = useRef(true);
 
   const historyRef = useRef<Snapshot[]>([]);
   const redoRef = useRef<Snapshot[]>([]);
@@ -414,9 +426,10 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const latestRef = useRef<{ nodes: FlowNode[]; edges: Edge[] }>({ nodes, edges });
   latestRef.current = { nodes, edges };
 
-  function persistNow(nodesArg: FlowNode[], edgesArg: Edge[]) {
-    updateMindMap(bookId, {
-      nodes: nodesArg.map((n) => ({
+  /** 화면의 노드 → 저장 모양 */
+  function toStored(s: Snapshot): Stored {
+    return {
+      nodes: s.nodes.map((n) => ({
         id: n.id,
         type: (n.type ?? "bookmark") as MindNodeKind,
         position: n.position,
@@ -424,30 +437,68 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
         height: keepsHeight(n) ? n.height ?? n.measured?.height : undefined,
         data: n.data,
       })),
-      edges: edgesArg.map((e) => ({ id: e.id, source: e.source, target: e.target })),
-    });
+      edges: s.edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+    };
   }
+  // 마지막으로 저장(또는 불러)한 내용. 바뀐 게 없으면 저장하지 않는다 —
+  // 구경만 하고 나가도 저장하면, 다른 화면(타이머 위 마인드맵)에서 고친 내용을 옛 내용으로 덮어쓴다.
+  const savedRef = useRef<Stored>();
+  savedRef.current ??= toStored({ nodes: initialNodes, edges: initialEdges });
+  const storeNodesRef = useRef(mindMap?.nodes);
+
+  /** withDraft: 글쓰기 창을 연 채 화면을 떠나면 쓰던 글까지 저장한다 */
+  function persistIfChanged(withDraft = false) {
+    const s = latestRef.current;
+    const id = editingRef.current;
+    const draft = withDraft && id && editingText.trim() ? editingText : null;
+    const next = toStored(
+      draft !== null && s.nodes.some((n) => n.id === id && n.data.text !== draft)
+        ? { ...s, nodes: s.nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, text: draft } } : n)) }
+        : s
+    );
+    if (sameStored(savedRef.current!, next)) return;
+    savedRef.current = next;
+    storeNodesRef.current = next.nodes;
+    updateMindMap(bookId, next);
+  }
+  const persistRef = useRef(persistIfChanged);
+  persistRef.current = persistIfChanged;
 
   useEffect(() => {
-    if (skipFirstSave.current) {
-      skipFirstSave.current = false;
-      return;
-    }
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      persistNow(latestRef.current.nodes, latestRef.current.edges);
-    }, 600);
+    saveTimerRef.current = window.setTimeout(() => persistRef.current(), 600);
     return () => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, edges]);
 
-  // 화면 이탈 시 마지막 상태를 즉시 저장(디바운스 대기분 flush)
+  // 화면을 떠나거나 앱을 내릴 때 기다리던 저장을 바로 끝낸다
   useEffect(() => {
-    return () => persistNow(latestRef.current.nodes, latestRef.current.edges);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const flush = () => persistRef.current(true);
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    const arm = detachArmRef.current;
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+      for (const t of [arm.timer, toastTimerRef.current, pendingEditTimerRef.current]) if (t) window.clearTimeout(t);
+      flush();
+    };
   }, []);
+
+  // 다른 화면 · 다른 창에서 이 마인드맵을 고쳤으면 다시 불러온다 (여기서 고치던 게 있으면 그쪽이 먼저 저장된다)
+  useEffect(() => {
+    if (mindMap?.nodes === storeNodesRef.current) return;
+    storeNodesRef.current = mindMap?.nodes;
+    if (!mindMap || !sameStored(savedRef.current!, toStored(latestRef.current))) return;
+    const fresh = fromStored(mindMap);
+    savedRef.current = toStored(fresh);
+    historyRef.current = [];
+    redoRef.current = [];
+    setNodes(fresh.nodes);
+    setEdges(fresh.edges);
+  }, [mindMap, setNodes, setEdges]);
 
   function onNodesChange(changes: NodeChange<FlowNode>[]) {
     const isDragStart = changes.some(
@@ -968,12 +1019,12 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   function deleteEdge(id: string) {
     pushHistory(snapshotNow());
     setEdges((eds) => eds.filter((e) => e.id !== id));
+    showToast("연결선을 지웠어요");
   }
 
   // 기능 2: 연결선 클릭 시 삭제
   function handleEdgeClick(_: MouseEvent, edge: Edge) {
-    pushHistory(snapshotNow());
-    setEdges((eds) => eds.filter((e) => e.id !== edge.id));
+    deleteEdge(edge.id);
   }
 
   function pointerOverTrash(clientX: number, clientY: number): boolean {
@@ -1211,12 +1262,12 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
   const undoBottom = showActionBar && zen ? "bottom-24" : showQuick ? "bottom-[92px]" : "bottom-6";
 
   const toolBtn =
-    "rounded border border-stone-300 bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm active:scale-95";
+    "h-9 rounded-full border border-stone-300 bg-white/95 px-3 text-[13px] font-semibold text-stone-700 shadow-sm active:bg-stone-100";
 
   return (
     <MindMapContext.Provider value={actions}>
       <div
-        className={`mm-canvas ${zen ? "fixed inset-0 z-[45]" : "relative h-full w-full rounded-md"} border ${
+        className={`mm-canvas ${zen ? "fixed inset-0 z-[45]" : "relative h-full w-full overflow-hidden rounded-[var(--r-card)]"} border ${
           preset.handwritten
             ? "sketch-board sketch-theme border-stone-300"
             : "paper-texture border-stone-300"
@@ -1231,20 +1282,20 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
           <div className={`flex flex-wrap items-center gap-2 ${view === "list" ? "hidden" : ""}`}>
             <button
               onClick={() => handleAddClick("bookmark")}
-              className="rounded bg-emerald-800 px-3 py-1.5 text-sm text-white shadow hover:bg-emerald-900"
+              className="btn btn-sm btn-primary rounded-full"
             >
               + 노드 추가
             </button>
             <button
               onClick={() => handleAddClick("memo")}
-              className="rounded bg-amber-500 px-3 py-1.5 text-sm text-stone-900 shadow hover:bg-amber-400"
+              className="btn btn-sm rounded-full bg-amber-400 text-stone-900"
             >
               + 메모
             </button>
             <select
               value={preset.id}
               onChange={(e) => updateMindMap(bookId, { layoutPreset: e.target.value })}
-              className="rounded border border-stone-300 bg-white/90 px-2 py-1.5 text-sm text-stone-700 shadow"
+              className="h-9 min-w-0 max-w-[150px] rounded-full border border-stone-300 bg-white/95 px-3 text-[13px] text-stone-700 shadow-sm"
               title="마인드맵 배치/모양 프리셋"
             >
               {mindMapPresets.map((p) => (
@@ -1255,56 +1306,57 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
             </select>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex overflow-hidden rounded border border-stone-300 bg-white/90 text-xs shadow-sm">
+            <div className="seg bg-stone-200">
               {(
                 [
                   ["map", "마인드맵"],
-                  ["list", "☰ 리스트"],
+                  ["list", "리스트"],
                 ] as const
               ).map(([k, l]) => (
                 <button
                   key={k}
                   onClick={() => setView(k)}
-                  className={`px-2 py-1 font-semibold ${view === k ? "bg-stone-800 text-white" : "text-stone-700"}`}
+                  aria-checked={view === k}
+                  role="radio"
                 >
                   {l}
                 </button>
               ))}
             </div>
             <button onClick={() => setGlance(true)} className={toolBtn} title="책 전체를 한눈에">
-              ◎ 한눈에
+              한눈에
             </button>
             <div className="relative">
               <button onClick={() => setChapterMenu((v) => !v)} className={toolBtn} title="장별로 묶고 접기">
-                📚 장별
+                장별
               </button>
               {chapterMenu && (
-                <div className="absolute left-0 top-8 z-40 w-44 overflow-hidden rounded-xl border border-stone-200 bg-white text-[13px] shadow-xl">
-                  <button onClick={groupByChapter} className="block w-full px-3 py-2.5 text-left active:bg-stone-100">
+                <div className="menu absolute right-0 top-10 z-40 w-52">
+                  <button onClick={groupByChapter} className="!flex-col !items-start justify-center py-2">
                     장별로 묶기
                     <span className="block text-[11px] text-stone-400">흩어진 쪽수 노드를 장 아래로</span>
                   </button>
-                  <button onClick={() => foldChapters(true)} className="block w-full border-t border-stone-100 px-3 py-2.5 text-left active:bg-stone-100">
+                  <button onClick={() => foldChapters(true)}>
                     모두 접기
                   </button>
-                  <button onClick={() => foldChapters(false)} className="block w-full border-t border-stone-100 px-3 py-2.5 text-left active:bg-stone-100">
+                  <button onClick={() => foldChapters(false)}>
                     모두 펼치기
                   </button>
                 </div>
               )}
             </div>
             <button onClick={() => tidy()} className={toolBtn} title="가지를 가지런히 자동 정렬">
-              ✨ 정렬
+              정렬
             </button>
             <button onClick={toggleZen} className={toolBtn} title="전체 화면으로 집중">
-              {zen ? "⤡ 닫기" : "⤢ 전체화면"}
+              {zen ? "닫기" : "전체화면"}
             </button>
             <button onClick={() => setShowHelp((v) => !v)} className={toolBtn} title="사용법">
               ?
             </button>
           </div>
           {showHelp && (
-            <p className="max-w-xs rounded bg-white/90 p-2 text-xs leading-relaxed text-stone-500 shadow-sm">
+            <p className="note max-w-xs bg-white/95 text-stone-600 shadow-sm">
               노드를 누르면 아래에 <b>하위 추가 · 같은 단계 · 글 수정 · 꾸미기 · 사진 · 삭제</b>{" "}
               막대가 떠요 · 글은 키보드 위 넓은 창에서 쓰고, 아무것도 안 쓴 새 노드는 자동으로 지워져요 ·
               노드 옆 동그라미로 가지 접기 · 1.5초 꾹 눌렀다 끌면 가지에서 떼기 · 키보드: Tab=하위,
@@ -1326,7 +1378,8 @@ function MindMapCanvas({ bookId }: MindMapEditorProps) {
           }}
           onNodesChange={onNodesChange}
           onEdgesChange={(changes) => {
-            pushHistory(snapshotNow());
+            // 고르기만 해도 기록이 쌓이면 '실행취소'가 헛돌아서, 지울 때만 남긴다
+            if (changes.some((c) => c.type === "remove")) pushHistory(snapshotNow());
             onEdgesChange(changes);
           }}
           onConnect={(connection: Connection) => {

@@ -1,49 +1,25 @@
 import { useMemo, useState } from "react";
 import ReadingCalendar from "./ReadingCalendar";
-import { startReading, useTimerStore } from "../../store/useTimerStore";
 import HabitSheet from "./HabitSheet";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { DEFAULT_GOAL_MIN, addDays, currentStreak, dailyTotals, dayKey } from "../../lib/readingTime";
 import type { Book, MindMap } from "../../types";
-import TLink from "../common/TLink";
-import { percentToPage } from "../../lib/progress";
 
 interface JournalSummaryProps {
   books: Book[];
   mindMaps: MindMap[];
-  /** 가장 최근에 기록한 '읽는 중' 책 */
-  current?: Book;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function finishedAt(b: Book): Date | null {
   if (b.status !== "완독") return null;
   return new Date(b.finishDate ?? b.createdAt);
 }
 
-function progressOf(b: Book): { percent: number; left: string | null } {
-  const isEbook = b.bookType === "전자책";
-  const total = isEbook ? 100 : b.pageCount ?? 0;
-  const cur = b.currentPage ?? 0;
-  if (total <= 0) return { percent: 0, left: null };
-  const percent = Math.min(100, Math.round((cur / total) * 100));
-  if (percent >= 100) return { percent, left: null };
-  if (isEbook) {
-    return {
-      percent,
-      left: b.pageCount ? `약 ${b.pageCount - percentToPage(cur, b.pageCount)}쪽 남음` : `${100 - percent}% 남음`,
-    };
-  }
-  return { percent, left: `${Math.max(0, total - cur)}쪽 남음` };
-}
-
-/** 저널형 요약: 지금 읽는 책 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 그래프 */
-export default function JournalSummary({ books, mindMaps, current }: JournalSummaryProps) {
+/** 저널형 요약: 오늘의 독서 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 그래프 */
+export default function JournalSummary({ books, mindMaps }: JournalSummaryProps) {
   const now = new Date();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [habitOpen, setHabitOpen] = useState(false);
-  const readingNow = useTimerStore((st) => !!current && st.active?.bookId === current.id);
   const goal = useLibraryStore((st) => st.dailyGoalMin) ?? DEFAULT_GOAL_MIN;
 
   const habit = useMemo(() => {
@@ -89,58 +65,13 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
   const diffLabel =
     diff > 0 ? `지난달보다 ${diff}권 많음` : diff < 0 ? `지난달보다 ${-diff}권 적음` : "지난달과 같음";
 
-  const prog = current ? progressOf(current) : null;
-  const days = current
-    ? Math.max(1, Math.floor((Date.now() - new Date(current.startDate ?? current.createdAt).getTime()) / DAY_MS) + 1)
-    : 0;
-
   return (
     <div className="journal-summary flex flex-col gap-3">
-      {current && prog && (
-        <div className="relative">
-        <TLink to={`/book/${current.id}`} className="paper-card block rounded-2xl p-4">
-          <div className="flex items-center gap-2 text-[15px] font-semibold text-emerald-600">
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-              <path d="M4 5.5c2.6-.9 5.3-.6 8 1.2 2.7-1.8 5.4-2.1 8-1.2v13c-2.6-.9-5.3-.6-8 1.2-2.7-1.8-5.4-2.1-8-1.2z" />
-            </svg>
-            <span className="flex-1">지금 읽는 중</span>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c7c7cc" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M9 5l7 7-7 7" />
-            </svg>
-          </div>
-          <div className="mt-3 flex items-center gap-3.5">
-            <div data-cover className="h-[76px] w-[52px] flex-none overflow-hidden rounded bg-stone-300 shadow-md">
-              {current.coverUrl && <img src={current.coverUrl} alt="" className="h-full w-full object-cover" />}
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[17px] font-semibold text-stone-900">{current.title}</span>
-              <span className="truncate text-[13px] text-stone-500">
-                {current.author} · {days}일째
-              </span>
-              <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="text-[28px] font-bold leading-tight tracking-tight text-stone-900">{prog.percent}</span>
-                <span className="text-[15px] font-semibold text-stone-500">%</span>
-                {prog.left && <span className="ml-1.5 text-[13px] text-stone-500">{prog.left}</span>}
-              </div>
-            </div>
-          </div>
-        </TLink>
-        {/* 카드에서 바로 읽기 시작 */}
-        <button
-          onClick={() => startReading(current.id)}
-          aria-label={`${current.title} 읽기 시작`}
-          className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-2 text-[13px] font-bold text-white shadow-md active:opacity-80"
-        >
-          {readingNow ? "⏱ 이어서" : "▶ 읽기"}
-        </button>
-        </div>
-      )}
-
       <button
         type="button"
         onClick={() => setHabitOpen(true)}
         aria-label="오늘의 독서 — 눌러서 독서 습관 보기"
-        className="paper-card flex items-center gap-4 rounded-2xl p-4 text-left active:opacity-80"
+        className="paper-card flex items-center gap-4 p-4 text-left active:opacity-80"
       >
         {(() => {
           const todayMin = Math.floor(habit.todaySec / 60);
@@ -185,7 +116,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
       </button>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="paper-card flex flex-col gap-1 rounded-2xl p-4">
+        <div className="paper-card flex flex-col gap-1 p-4">
           <span className="text-[13px] font-semibold text-amber-600">이번 달 완독</span>
           <span className="flex items-baseline gap-0.5">
             <span className="text-[28px] font-bold leading-tight text-stone-900">{stats.thisMonth}</span>
@@ -193,10 +124,8 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
           </span>
           <span className="text-xs text-stone-500">{diffLabel}</span>
         </div>
-        <div className="paper-card flex flex-col gap-1 rounded-2xl p-4">
-          <span className="text-[13px] font-semibold" style={{ color: "#a855c7" }}>
-            마인드맵 노드
-          </span>
+        <div className="paper-card flex flex-col gap-1 p-4">
+          <span className="text-[13px] font-semibold text-emerald-600">마인드맵 노드</span>
           <span className="flex items-baseline gap-0.5">
             <span className="text-[28px] font-bold leading-tight text-stone-900">{stats.nodeCount}</span>
             <span className="text-[15px] font-semibold text-stone-500">개</span>
@@ -209,7 +138,7 @@ export default function JournalSummary({ books, mindMaps, current }: JournalSumm
         type="button"
         onClick={() => setCalendarOpen(true)}
         aria-label="월별 완독 — 눌러서 독서 달력 보기"
-        className="paper-card flex flex-col gap-3 rounded-2xl p-4 text-left active:opacity-80"
+        className="paper-card flex flex-col gap-3 p-4 text-left active:opacity-80"
       >
         <div className="flex w-full items-baseline justify-between">
           <span className="text-[15px] font-semibold text-stone-900">월별 완독</span>

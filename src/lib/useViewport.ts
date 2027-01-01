@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isDeviceLandscape } from "./orientation";
 
 export interface ViewportInfo {
   width: number;
@@ -15,7 +16,8 @@ function read(): ViewportInfo {
   }
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const landscape = width > height;
+  // 키보드가 올라와 낮아진 화면은 가로모드가 아니다
+  const landscape = width > height && isDeviceLandscape();
   return { width, height, landscape, shortLandscape: landscape && height < 520 };
 }
 

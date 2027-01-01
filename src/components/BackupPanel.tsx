@@ -48,67 +48,60 @@ export default function BackupPanel() {
     }
   }
 
-  const btn = "rounded px-3 py-2.5 text-sm font-semibold disabled:opacity-40";
-
   return (
-    <div className="space-y-6">
-      <p className="text-[11px] text-stone-500">
-        지금 내용: 책 {counts.books}권 · 마인드맵 {counts.mindMaps}개 · 독후감 {counts.reviews}개
-      </p>
+    <div className="space-y-3">
 
       {msg && (
-        <p
-          className={`rounded border px-3 py-2 text-xs ${
-            msg.ok
-              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-              : "border-red-300 bg-red-50 text-red-700"
-          }`}
-        >
+        <p className={`note ${msg.ok ? "note-ok" : "note-bad"}`}>
           {msg.text}
         </p>
       )}
 
       {/* 데이터 내려받기 */}
-      <section>
-        <h2 className="mb-2 font-serif text-base font-bold text-ink">데이터 내려받기</h2>
+      <section className="paper-card p-4">
+        <h2 className="card-title">파일로 내려받기</h2>
+        <p className="helper mb-3 mt-0.5">
+          책 {counts.books}권 · 마인드맵 {counts.mindMaps}개 · 독후감 {counts.reviews}개
+        </p>
         <button
           disabled={!raw}
           onClick={() => raw && downloadJson(raw)}
-          className={`${btn} w-full bg-emerald-700 text-white`}
+          className="btn btn-primary w-full"
         >
           백업 파일 내려받기 (.json)
         </button>
       </section>
 
       {/* 메일로 발송하기 */}
-      <section>
-        <h2 className="mb-2 font-serif text-base font-bold text-ink">메일로 발송하기</h2>
+      <section className="paper-card p-4">
+        <h2 className="card-title mb-2">메일로 보내기</h2>
         {configured === false && (
-          <p className="mb-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+          <p className="note note-warn mb-3">
             서버에 메일 발송 설정이 아직 없습니다. Vercel 환경변수 <code>GMAIL_USER</code>,{" "}
             <code>GMAIL_APP_PASSWORD</code> 를 등록하면 메일 발송이 동작합니다.
           </p>
         )}
-        <label className="mb-1 block text-[11px] font-semibold text-stone-600">받을 메일 주소</label>
+        <label htmlFor="backup-email" className="field-label">받을 메일 주소</label>
         <input
+          id="backup-email"
           type="email"
           inputMode="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="example@gmail.com"
-          className="w-full rounded border border-stone-300 px-2.5 py-2 text-sm outline-none focus:border-emerald-600"
+          className="field w-full"
         />
         <button
           disabled={!raw || !emailValid || sending || configured === false}
           onClick={send}
-          className={`${btn} mt-2 w-full border border-ink text-ink`}
+          className="btn btn-secondary mt-2 w-full"
         >
           {sending ? "보내는 중…" : "메일로 보내기"}
         </button>
 
         {/* 자동 백업 */}
-        <label className="mt-3 flex items-start gap-2.5 rounded-lg border border-stone-200 bg-white/70 px-3 py-2.5">
+        <label className="stat mt-3 flex items-start gap-2.5">
           <input
             type="checkbox"
             checked={auto}
@@ -119,7 +112,7 @@ export default function BackupPanel() {
             }}
             className="mt-0.5 h-4 w-4 accent-emerald-700"
           />
-          <span className="text-[12px] leading-relaxed text-stone-700">
+          <span className="text-[13px] leading-relaxed text-stone-700">
             <b>앱을 열 때 자동으로 메일 백업</b> (하루 한 번)
             <br />
             <span className="text-stone-500">

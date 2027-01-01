@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { confirmDialog } from "./useDialogStore";
 
 export interface ActiveTimer {
   bookId: string;
@@ -75,14 +76,37 @@ export const useTimerStore = create<TimerState>()(
       },
       discard: () => set({ active: null, open: false, mapOpen: false }),
     }),
-    { name: "chaekgalpi-timer" }
+    {
+      name: "chaekgalpi-timer",
+      // '종료 요청'은 저장하지 않는다 — 저장하면 앱을 다시 열 때 타이머가 멈추고 종료 화면이 뜬다
+      partialize: ({ active, open, mapOpen }) => ({ active, open, mapOpen }),
+      merge: (saved, current) => {
+        const s = (saved ?? {}) as Partial<TimerState>;
+        const a = s.active;
+        const ok = !!a && typeof a.bookId === "string" && Number.isFinite(a.startedAt) && Number.isFinite(a.accumMs);
+        return { ...current, active: ok ? a : null, open: ok && !!s.open, mapOpen: ok && !!s.mapOpen };
+      },
+    }
   )
 );
 
+// 다른 창에서 타이머를 멈추거나 끝내면 이 창도 따라간다 (같은 기록이 두 번 저장되지 않게)
+window.addEventListener("storage", (e) => {
+  if (e.key === "chaekgalpi-timer" && e.newValue) void useTimerStore.persist.rehydrate();
+});
+
 /** 책 카드 ▶ 등에서 읽기 시작 — 같은 책이면 열기, 다른 책이 진행 중이면 확인 후 바꾸기 */
-export function startReading(bookId: string): void {
+export async function startReading(bookId: string): Promise<void> {
   const { active, start, setOpen } = useTimerStore.getState();
   if (active?.bookId === bookId) return setOpen(true);
-  if (active && !window.confirm("다른 책의 타이머가 진행 중이에요. 그 기록을 버리고 이 책으로 시작할까요?")) return;
+  if (
+    active &&
+    !(await confirmDialog({
+      title: "다른 책의 타이머가 진행 중이에요",
+      body: "지금까지 잰 시간은 기록되지 않아요. 이 책으로 바꿔 시작할까요?",
+      ok: "바꿔서 시작",
+    }))
+  )
+    return;
   start(bookId, null);
 }

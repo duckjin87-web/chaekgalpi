@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Book } from "../../types";
 import { useLibraryStore } from "../../store/useLibraryStore";
+import { confirmDialog } from "../../store/useDialogStore";
 import { fetchReadingPrompts, generateReadingPrompts } from "../../lib/readingPrompts";
 
 /**
@@ -29,18 +30,24 @@ export default function PromptsCard({ book }: { book: Book }) {
 
   /** 지금 질문 묶음을 보관하고 새 묶음으로 */
   function replaceWith(questions: string[], restoredAnswers?: string[]) {
+    // 기다리는 동안 적은 답이 사라지지 않게, 지금 저장된 내용을 다시 읽는다
+    const now = useLibraryStore.getState().books.find((b) => b.id === book.id);
+    if (!now) return;
+    const prompts = now.readingPrompts?.questions ?? [];
+    const answers = now.promptAnswers ?? [];
+    const history = now.promptHistory ?? [];
     const keep = prompts.length
       ? [{ questions: prompts, answers: answers.some((a) => a?.trim()) ? answers : undefined, at: new Date().toISOString() }, ...history]
       : history;
     updateBook(book.id, {
-      readingPrompts: { ...(book.readingPrompts ?? {}), questions },
+      readingPrompts: { ...(now.readingPrompts ?? {}), questions },
       promptAnswers: restoredAnswers ?? [],
       promptHistory: keep.slice(0, 10),
     });
   }
 
   async function renew() {
-    if (answers.some((a) => a?.trim()) && !window.confirm("새 질문으로 바꿀까요?\n지금 질문과 답변은 '이전 질문'에 보관돼요.")) return;
+    if (answers.some((a) => a?.trim()) && !(await confirmDialog({ title: "새 질문으로 바꿀까요?", body: "지금 질문과 답변은 ‘이전 질문’에 보관돼요.", ok: "바꾸기" }))) return;
     setLoading(true);
     setNote(null);
     try {
@@ -80,16 +87,15 @@ export default function PromptsCard({ book }: { book: Book }) {
   }
 
   return (
-    <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
+    <div className="paper-card p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="text-lg">📖</span>
-        <p className="flex-1 font-serif text-sm font-bold text-emerald-900">서평으로 보는 생각거리</p>
+        <h3 className="card-title flex-1">서평으로 보는 생각거리</h3>
         <button
           onClick={() => void renew()}
           disabled={loading}
-          className="rounded-full border border-emerald-600 bg-white px-3 py-1.5 text-[12px] font-bold text-emerald-700 disabled:opacity-50"
+          className="btn btn-sm btn-secondary"
         >
-          {loading ? "받는 중…" : prompts.length ? "🔄 새 질문 받기" : "✨ 질문 받기"}
+          {loading ? "받는 중…" : prompts.length ? "새 질문 받기" : "질문 받기"}
         </button>
       </div>
       {note && <p className="mb-2 text-[12px] text-amber-700">{note}</p>}
@@ -100,7 +106,7 @@ export default function PromptsCard({ book }: { book: Book }) {
 
       <div className="space-y-4">
         {prompts.map((q, i) => (
-          <div key={i} className="rounded-lg bg-white/70 p-3">
+          <div key={i} className="stat py-3">
             {editing === i ? (
               <div className="flex flex-col gap-2">
                 <textarea
@@ -108,13 +114,13 @@ export default function PromptsCard({ book }: { book: Book }) {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   rows={2}
-                  className="w-full rounded border border-emerald-400 bg-white p-2 text-sm"
+                  className="field w-full"
                 />
                 <div className="flex justify-end gap-2">
-                  <button onClick={() => setEditing(null)} className="rounded-full px-3 py-1 text-[12px] text-stone-500">
+                  <button onClick={() => setEditing(null)} className="btn btn-sm btn-secondary">
                     취소
                   </button>
-                  <button onClick={() => saveEdit(i)} className="rounded-full bg-emerald-600 px-3 py-1 text-[12px] font-bold text-white">
+                  <button onClick={() => saveEdit(i)} className="btn btn-sm btn-primary">
                     저장
                   </button>
                 </div>
@@ -131,39 +137,39 @@ export default function PromptsCard({ book }: { book: Book }) {
                     setDraft(q);
                   }}
                   aria-label={`질문 ${i + 1} 고치기`}
-                  className="flex-none rounded-full px-2 py-0.5 text-[12px] text-stone-400 active:bg-stone-100"
+                  className="btn-icon -mr-2 -mt-2"
                 >
                   ✎
                 </button>
               </div>
             )}
             <textarea
-              className="mt-2 w-full resize-y rounded border border-stone-200 bg-white p-3 text-sm leading-relaxed"
-              rows={6}
+              className="field mt-2 w-full resize-y leading-relaxed"
+              rows={4}
               value={answers[i] ?? ""}
               onChange={(e) => setAnswer(i, e.target.value)}
-              placeholder="생각을 자유롭게 적어보세요. 오른쪽 아래 모서리로 크기 조절 가능해요."
+              placeholder="생각을 자유롭게 적어 보세요."
             />
           </div>
         ))}
       </div>
 
       {book.readingPrompts?.coreTheme && (
-        <p className="mt-3 border-t border-emerald-200 pt-2 text-sm text-stone-600">
+        <p className="mt-3 border-t border-stone-200 pt-2 text-sm text-stone-600">
           <span className="mr-1 font-medium text-amber-700">핵심 주제.</span>
           {book.readingPrompts.coreTheme}
         </p>
       )}
 
       {history.length > 0 && (
-        <div className="mt-3 border-t border-emerald-200 pt-2">
+        <div className="mt-3 border-t border-stone-200 pt-2">
           <button onClick={() => setShowHistory((v) => !v)} className="text-[12px] font-semibold text-emerald-800">
             이전 질문 {history.length}묶음 {showHistory ? "▴" : "▾"}
           </button>
           {showHistory && (
             <ul className="mt-2 space-y-2">
               {history.map((h, i) => (
-                <li key={h.at + i} className="rounded-lg bg-white/60 p-2.5 text-[12px] text-stone-600">
+                <li key={h.at + i} className="stat text-[12px] text-stone-600">
                   {h.questions.map((q, j) => (
                     <p key={j} className="truncate">
                       Q{j + 1}. {q}

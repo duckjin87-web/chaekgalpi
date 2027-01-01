@@ -80,8 +80,12 @@ export default function ReadingTimer() {
   const reached = targetMs !== null && ms >= targetMs;
 
   useEffect(() => {
-    if (!active) firedRef.current = false;
-    else if (reached && running && !firedRef.current) {
+    if (!active) {
+      firedRef.current = false;
+      // 끝내는 도중 책이 지워지거나 다른 창에서 끝냈으면 종료 화면도 닫는다 (다음 타이머가 종료 화면으로 열리지 않게)
+      setFinishing(false);
+      setAskCancel(false);
+    } else if (reached && running && !firedRef.current) {
       firedRef.current = true;
       beep();
     } else if (!reached) firedRef.current = false;
@@ -136,7 +140,7 @@ export default function ReadingTimer() {
           e.stopPropagation();
           useTimerStore.getState().requestFinish();
         }}
-        className="h-9 rounded-full bg-emerald-600 px-3 text-[13px] font-bold text-white"
+        className="btn btn-sm btn-primary"
       >
         종료
       </button>
@@ -180,7 +184,7 @@ export default function ReadingTimer() {
           <div className="min-w-0 flex-1">{bar("top")}</div>
         </div>
         <div className="min-h-0 flex-1 px-2 pb-2">
-          <MindMapEditor bookId={book.id} />
+          <MindMapEditor key={book.id} bookId={book.id} />
         </div>
       </div>
       </>
@@ -286,7 +290,7 @@ export default function ReadingTimer() {
             >
               <PlayPauseIcon playing={running} size={14} />
             </button>
-            <button onClick={openFinish} className="h-9 rounded-full bg-emerald-600 px-3 text-[13px] font-bold text-white">
+            <button onClick={openFinish} className="btn btn-sm btn-primary">
               종료
             </button>
           </>
@@ -364,9 +368,7 @@ export default function ReadingTimer() {
               <button
                 key={String(c)}
                 onClick={() => setTarget(c)}
-                className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${
-                  active.targetMin === c ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-600"
-                }`}
+                className={`chip ${active.targetMin === c ? "chip-on" : ""}`}
               >
                 {c === null ? "스톱워치" : c === goal ? `하루 목표 ${c}분` : `${c}분`}
               </button>
@@ -381,13 +383,13 @@ export default function ReadingTimer() {
             >
               <PlayPauseIcon playing={running} size={22} />
             </button>
-            <button onClick={openFinish} className="h-16 rounded-full bg-emerald-600 px-8 text-[16px] font-bold text-white shadow-lg active:opacity-80">
+            <button onClick={openFinish} className="btn btn-primary h-16 px-8 text-[17px]">
               읽기 종료
             </button>
           </div>
           <button
             onClick={() => setMapOpen(true)}
-            className="-mt-2 flex items-center gap-1.5 rounded-full border border-stone-300 px-4 py-2 text-[14px] font-semibold text-stone-700 active:bg-stone-200"
+            className="btn btn-sm btn-secondary -mt-2"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.5 12h3l4-5M11.5 12l4 5" /></svg>
             마인드맵 전체 화면
@@ -409,7 +411,7 @@ export default function ReadingTimer() {
         {/* 마인드맵 — 타이머는 위 머리줄에서 계속 보이고 멈출 수 있다 */}
         <div ref={mapRef} className="px-3 pb-3" style={{ height: "calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom))" }}>
           {showMap ? (
-            <MindMapEditor bookId={book.id} />
+            <MindMapEditor key={book.id} bookId={book.id} />
           ) : (
             <div className="grid h-full place-items-center text-[13px] text-stone-400">마인드맵 불러오는 중…</div>
           )}
@@ -421,7 +423,7 @@ export default function ReadingTimer() {
             <p className="text-[13px] text-stone-500">이번에 읽은 시간</p>
             <p className="mt-1 text-[32px] font-bold text-ink">{fmtDuration(Math.round(ms / 1000))}</p>
           </div>
-          <div className="paper-card flex flex-col gap-2 rounded-2xl p-4">
+          <div className="paper-card flex flex-col gap-2 p-4">
             <div className="flex items-baseline justify-between">
               <span className="text-[13px] font-semibold text-stone-600">{isEbook ? "어디까지 읽었나요?" : "몇 쪽까지 읽었나요?"}</span>
               <span className="text-[11px] text-stone-400">
@@ -475,14 +477,14 @@ export default function ReadingTimer() {
               );
             })()}
           </div>
-          <label className="paper-card flex flex-col gap-2 rounded-2xl p-4">
+          <label className="paper-card flex flex-col gap-2 p-4">
             <span className="text-[13px] font-semibold text-stone-600">한 줄 메모 (선택)</span>
             <textarea
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               rows={3}
               placeholder="오늘 읽은 부분에서 남기고 싶은 것"
-              className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-[15px] text-stone-800"
+              className="field"
             />
           </label>
           <div className="flex gap-2 pb-6">
@@ -491,11 +493,11 @@ export default function ReadingTimer() {
                 setFinishing(false);
                 resume();
               }}
-              className="flex-1 rounded-xl border border-stone-300 py-3 text-[15px] font-semibold text-stone-700"
+              className="btn btn-secondary flex-1"
             >
               계속 읽기
             </button>
-            <button onClick={save} className="flex-[2] rounded-xl bg-emerald-600 py-3 text-[15px] font-bold text-white">
+            <button onClick={save} className="btn btn-primary flex-[2]">
               기록 저장
             </button>
           </div>
@@ -503,14 +505,14 @@ export default function ReadingTimer() {
       )}
       {askCancel && (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-black/40 px-8" onClick={() => setAskCancel(false)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" className="dialog w-full max-w-xs p-5 text-center" onClick={(e) => e.stopPropagation()}>
             <div id="cancel-title" className="text-[17px] font-bold text-stone-900">중단하시겠습니까?</div>
             <p className="mt-1.5 text-[13px] leading-relaxed text-stone-500">이번 독서 시간은 기록되지 않고<br />메인 화면으로 돌아가요.</p>
             <div className="mt-4 flex gap-2">
-              <button onClick={() => setAskCancel(false)} className="flex-1 rounded-xl bg-stone-100 py-3 text-[15px] font-semibold text-stone-700">
+              <button onClick={() => setAskCancel(false)} className="btn btn-secondary flex-1">
                 아니요
               </button>
-              <button onClick={confirmCancel} className="flex-1 rounded-xl bg-red-500 py-3 text-[15px] font-bold text-white">
+              <button onClick={confirmCancel} className="btn btn-danger flex-1">
                 예
               </button>
             </div>

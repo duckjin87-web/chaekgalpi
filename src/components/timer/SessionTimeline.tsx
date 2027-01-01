@@ -86,6 +86,17 @@ export default function SessionTimeline({ book }: { book: Book }) {
     const d = new Date(s.start);
     setForm({ orig: s.start, date: toDateInput(d), time: toTimeInput(d), min: s.sec ? String(Math.round(s.sec / 60)) : "", page: s.page != null ? String(s.page) : "", memo: s.memo ?? "" });
   }
+  /** 기록을 고치거나 지운 뒤의 '지금 쪽수' — 지금 쪽수가 바로 그 기록에서 온 것이면 남은 기록으로 다시 구한다 */
+  function pageAfter(next: ReadingSession[], touched?: ReadingSession): number | undefined {
+    const top = Math.max(0, ...next.map((x) => x.page ?? 0));
+    if (touched?.page != null && touched.page === book.currentPage) return top || undefined;
+    return Math.max(book.currentPage ?? 0, top) || undefined;
+  }
+  function commit(next: ReadingSession[], touched: ReadingSession | undefined, text?: string) {
+    const before = { sessions: book.sessions ?? [], currentPage: book.currentPage };
+    updateBook(book.id, { sessions: next, currentPage: pageAfter(next, touched) });
+    if (text) useUndoStore.getState().show(text, () => useLibraryStore.getState().updateBook(book.id, before));
+  }
   function saveForm() {
     if (!form) return;
     const start = new Date(`${form.date}T${form.time || "00:00"}`);
@@ -102,17 +113,12 @@ export default function SessionTimeline({ book }: { book: Book }) {
       page: page >= 0 && !isNaN(page) ? (max ? Math.min(max, page) : page) : undefined,
       memo: form.memo.trim() || undefined,
     };
-    const before = book.sessions ?? [];
     const next = [...others, sess].sort((a, b) => a.start.localeCompare(b.start));
-    const maxPage = Math.max(book.currentPage ?? 0, ...next.map((x) => x.page ?? 0));
-    updateBook(book.id, { sessions: next, currentPage: maxPage || book.currentPage });
-    if (form.orig) useUndoStore.getState().show("기록 수정됨", () => useLibraryStore.getState().updateBook(book.id, { sessions: before }));
+    commit(next, (book.sessions ?? []).find((x) => x.start === form.orig), form.orig ? "기록 수정됨" : undefined);
     setForm(null);
   }
   function remove(s: ReadingSession) {
-    const before = book.sessions ?? [];
-    updateBook(book.id, { sessions: before.filter((x) => x.start !== s.start) });
-    useUndoStore.getState().show("독서 기록 삭제됨", () => useLibraryStore.getState().updateBook(book.id, { sessions: before }));
+    commit((book.sessions ?? []).filter((x) => x.start !== s.start), s, "독서 기록 삭제됨");
   }
 
   return (
@@ -124,47 +130,47 @@ export default function SessionTimeline({ book }: { book: Book }) {
           ["읽은 기록", `${rows.length}건`],
           ["전체 시간", totalSec ? fmtDuration(totalSec) : "–"],
         ].map(([l, v]) => (
-          <div key={l} className="rounded-xl bg-stone-900/[0.04] px-2.5 py-2 text-center">
-            <div className="text-[11px] text-stone-500">{l}</div>
+          <div key={l} className="stat px-2 text-center">
+            <div className="text-[12px] text-stone-500">{l}</div>
             <div className="text-[15px] font-bold text-ink">{v}</div>
           </div>
         ))}
       </div>
 
       <div className="mt-2.5 flex items-center justify-between">
-        <button onClick={() => setAsc((v) => !v)} className="rounded-full bg-stone-900/[0.05] px-3 py-1.5 text-[12px] font-semibold text-stone-600">
+        <button onClick={() => setAsc((v) => !v)} className="btn btn-sm btn-secondary">
           날짜 순서 {asc ? "▲" : "▼"}
         </button>
-        <button onClick={openAdd} className="rounded-full bg-stone-900/[0.05] px-3 py-1.5 text-[12px] font-semibold text-stone-700">
+        <button onClick={openAdd} className="btn btn-sm btn-secondary">
           읽은 기록 추가 ＋
         </button>
       </div>
 
       {form && (
-        <div className="mt-2.5 rounded-xl border border-stone-200 bg-white p-3 text-[13px]">
+        <div className="mt-2.5 stat text-[13px]">
           <div className="mb-2 font-semibold text-stone-700">{form.orig ? "기록 수정" : "읽은 기록 추가"}</div>
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[11px] text-stone-500">
+            <label className="flex flex-col gap-1 text-[12px] text-stone-500">
               날짜
-              <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="rounded-lg border border-stone-200 px-2 py-1.5 text-[14px] text-stone-800" />
+              <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="field w-full min-w-0" />
             </label>
-            <label className="flex flex-col gap-1 text-[11px] text-stone-500">
+            <label className="flex flex-col gap-1 text-[12px] text-stone-500">
               시작 시각
-              <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} className="rounded-lg border border-stone-200 px-2 py-1.5 text-[14px] text-stone-800" />
+              <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} className="field w-full min-w-0" />
             </label>
-            <label className="flex flex-col gap-1 text-[11px] text-stone-500">
+            <label className="flex flex-col gap-1 text-[12px] text-stone-500">
               읽은 시간(분)
-              <input inputMode="numeric" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value.replace(/\D/g, "") })} className="rounded-lg border border-stone-200 px-2 py-1.5 text-[14px] text-stone-800" />
+              <input inputMode="numeric" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value.replace(/\D/g, "") })} className="field w-full min-w-0" />
             </label>
-            <label className="flex flex-col gap-1 text-[11px] text-stone-500">
+            <label className="flex flex-col gap-1 text-[12px] text-stone-500">
               {isEbook ? "어디까지(%)" : "몇 쪽까지"}
-              <input inputMode="numeric" value={form.page} onChange={(e) => setForm({ ...form, page: e.target.value.replace(/\D/g, "") })} className="rounded-lg border border-stone-200 px-2 py-1.5 text-[14px] text-stone-800" />
+              <input inputMode="numeric" value={form.page} onChange={(e) => setForm({ ...form, page: e.target.value.replace(/\D/g, "") })} className="field w-full min-w-0" />
             </label>
           </div>
-          <input value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} placeholder="한 줄 메모 (선택)" className="mt-2 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-[14px]" />
+          <input value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} placeholder="한 줄 메모 (선택)" className="field mt-2 w-full" />
           <div className="mt-2.5 flex gap-2">
-            <button onClick={() => setForm(null)} className="flex-1 rounded-lg bg-stone-100 py-2 font-semibold text-stone-600">취소</button>
-            <button onClick={saveForm} className="flex-[2] rounded-lg bg-emerald-600 py-2 font-bold text-white">저장</button>
+            <button onClick={() => setForm(null)} className="btn btn-secondary flex-1">취소</button>
+            <button onClick={saveForm} className="btn btn-primary flex-[2]">저장</button>
           </div>
         </div>
       )}
@@ -177,11 +183,11 @@ export default function SessionTimeline({ book }: { book: Book }) {
             <div className="flex items-center gap-2">
               <span className="text-[15px] font-extrabold text-stone-800">{g.nth}일째</span>
               <span className="h-px flex-1 bg-stone-200" />
-              <span className="text-[11px] text-stone-500">
+              <span className="text-[12px] text-stone-500">
                 {g.date.getMonth() + 1}.{g.date.getDate()} ({WD[g.date.getDay()]})
               </span>
             </div>
-            <div className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+            <div className="mt-0.5 text-[12px] font-semibold text-emerald-700">
               {[g.sec ? fmtDuration(g.sec) : "", g.pages ? `+${g.pages}${unit}` : ""].filter(Boolean).join(" · ") || " "}
             </div>
             <ol className="relative ml-2 mt-1.5 border-l-2 border-stone-200 pl-4">
@@ -190,10 +196,10 @@ export default function SessionTimeline({ book }: { book: Book }) {
                 const end = s.sec ? new Date(d.getTime() + s.sec * 1000) : null;
                 return (
                   <li key={s.start} className="relative pb-2.5 last:pb-0">
-                    <span className="absolute -left-[23px] top-3 h-3 w-3 rounded-full border-2 border-white bg-[#22335a]" />
+                    <span className="absolute -left-[23px] top-3 h-3 w-3 rounded-full border-2 border-white bg-emerald-600" />
                     <div className="flex items-start gap-1">
-                      <div className="min-w-0 flex-1 rounded-xl bg-stone-900/[0.04] px-3 py-2">
-                        <div className="text-[11px] text-stone-500">
+                      <div className="min-w-0 flex-1 stat">
+                        <div className="text-[12px] text-stone-500">
                           {hm(d)}
                           {end ? ` - ${hm(end)}` : ""}
                         </div>
@@ -209,13 +215,13 @@ export default function SessionTimeline({ book }: { book: Book }) {
                         {s.memo && <div className="mt-0.5 whitespace-pre-wrap text-[12px] text-stone-600">{s.memo}</div>}
                       </div>
                       <div className="relative">
-                        <button onClick={() => setMenu(menu === s.start ? null : s.start)} aria-label="기록 메뉴" className="px-1.5 py-2 text-[16px] leading-none text-stone-400">
+                        <button onClick={() => setMenu(menu === s.start ? null : s.start)} aria-label="기록 메뉴" className="btn-icon">
                           ⋮
                         </button>
                         {menu === s.start && (
-                          <div className="absolute right-0 top-8 z-10 w-24 overflow-hidden rounded-xl border border-stone-200 bg-white text-[13px] shadow-lg">
-                            <button onClick={() => { setMenu(null); openEdit(s); }} className="block w-full px-3 py-2 text-left active:bg-stone-100">수정</button>
-                            <button onClick={() => { setMenu(null); remove(s); }} className="block w-full px-3 py-2 text-left text-red-600 active:bg-stone-100">삭제</button>
+                          <div className="menu absolute right-0 top-9 z-10 w-28">
+                            <button onClick={() => { setMenu(null); openEdit(s); }} >수정</button>
+                            <button onClick={() => { setMenu(null); remove(s); }} className="text-red-600">삭제</button>
                           </div>
                         )}
                       </div>

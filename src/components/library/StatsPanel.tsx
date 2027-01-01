@@ -1,3 +1,4 @@
+import { promptNumber } from "../../store/useDialogStore";
 import { useMemo, useState } from "react";
 import type { Book } from "../../types";
 import { useLibraryStore } from "../../store/useLibraryStore";
@@ -55,7 +56,7 @@ function Bars({ values, labels, highlight }: { values: number[]; labels?: (strin
 
 function Card({ title, sub, right, children }: { title: string; sub: string; right?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <section className="paper-card rounded-2xl p-4">
+    <section className="paper-card p-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h4 className="text-[17px] font-bold text-ink">{title}</h4>
@@ -114,10 +115,9 @@ export default function StatsPanel({ books, month }: Props) {
   const years = [...new Set(stats.map((s) => s.start.getFullYear()))].sort();
   const perYear = years.map((yy) => stats.filter((s) => s.start.getFullYear() === yy).reduce((a, s) => a + s.sec, 0));
 
-  function editYearGoal() {
-    const v = window.prompt(`${y}년 완독 목표(권)`, String(yearGoal ?? 50));
-    const n = Number(v);
-    if (v != null && n > 0) setYearlyGoal(y, n);
+  async function editYearGoal() {
+    const n = await promptNumber({ title: `${y}년 완독 목표`, ok: "저장", input: { value: String(yearGoal ?? 50), unit: "권" } });
+    if (n) setYearlyGoal(y, n);
   }
 
   const shift = (n: number) => setDay((d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
@@ -130,8 +130,8 @@ export default function StatsPanel({ books, month }: Props) {
         right={<Ring ratio={t.sec / (goalMin * 60)} />}
       >
         <div className="mt-2 flex items-center gap-2">
-          <button onClick={() => shift(-1)} aria-label="전날" className="grid h-7 w-7 place-items-center rounded-full border border-stone-300 text-stone-600">‹</button>
-          <button onClick={() => shift(1)} disabled={isToday} aria-label="다음날" className="grid h-7 w-7 place-items-center rounded-full border border-stone-300 text-stone-600 disabled:opacity-30">›</button>
+          <button onClick={() => shift(-1)} aria-label="전날" className="btn-icon text-xl">‹</button>
+          <button onClick={() => shift(1)} disabled={isToday} aria-label="다음날" className="btn-icon text-xl disabled:opacity-30">›</button>
           <span className="ml-1 text-[13px] text-stone-600">
             {today.length ? `${won(t.pages)}페이지, ${fmtDuration(t.sec)} 읽었어요.` : "읽은 기록이 없어요."}
           </span>
@@ -168,7 +168,7 @@ export default function StatsPanel({ books, month }: Props) {
         title="연간 통계"
         sub={`${y}년 · ${yearBooks}권 읽었어요. (${fmtDuration(ySum.sec)})`}
         right={
-          <button onClick={editYearGoal} aria-label="연간 목표 바꾸기">
+          <button onClick={() => void editYearGoal()} aria-label="연간 목표 바꾸기">
             <Ring ratio={yearGoal ? yearBooks / yearGoal : 0} label={yearGoal ? undefined : "목표"} />
           </button>
         }

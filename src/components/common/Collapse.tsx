@@ -4,8 +4,8 @@ import { useState, type ReactNode } from "react";
 export function Smooth({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div
-      className="grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
-      style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
+      className="grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]"
+      style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0, visibility: open ? "visible" : "hidden" }}
       aria-hidden={!open}
     >
       <div className="min-h-0 overflow-hidden">{children}</div>
@@ -32,7 +32,7 @@ export default function Collapse({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between text-left text-xs font-medium text-stone-500"
+        className="card-title flex w-full items-center justify-between text-left"
       >
         {title}
         <span className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`}>▾</span>

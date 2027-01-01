@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { countsOf, downloadJson, normalizeImport, readRaw, writeRaw } from "../lib/backup";
+import { useEffect, useRef, useState } from "react";
+import { countsOf, downloadJson, normalizeImport, readRaw, restoreAndReload } from "../lib/backup";
+import { listSnapshots, loadSnapshot, takeSnapshot, type SnapshotInfo } from "../lib/snapshots";
+import { confirmDialog } from "../store/useDialogStore";
 import BackupPanel from "../components/BackupPanel";
 import BookmoryImport from "../components/BookmoryImport";
 
@@ -8,55 +9,84 @@ export default function RecoverPage() {
   const [note, setNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  async function handleImport(file: File) {
+  const [snaps, setSnaps] = useState<SnapshotInfo[]>([]);
+  useEffect(() => {
+    void listSnapshots().then(setSnaps);
+  }, []);
+
+  /** 지금 상태를 파일과 기기 보관함에 남긴 뒤 바꾼다 */
+  async function restore(text: string, from: string) {
+    const json = normalizeImport(text);
+    const c = countsOf(json);
+    const raw = readRaw();
+    const ok = await confirmDialog({
+      title: "이 내용으로 되돌릴까요?",
+      body: `${from}\n책 ${c.books}권 · 마인드맵 ${c.mindMaps}개 · 독후감 ${c.reviews}개\n\n지금 저장된 책 ${countsOf(raw).books}권을 덮어써요. 지금 상태는 먼저 파일로 내려받아 둡니다.`,
+      ok: "되돌리기",
+      danger: true,
+    });
+    if (!ok) return;
+    if (raw) {
+      await takeSnapshot(raw);
+      downloadJson(raw, "chaekgalpi-before-restore.json");
+    }
+    restoreAndReload(json);
+  }
+
+  async function attempt(job: () => Promise<void>) {
+    setNote(null);
     try {
-      const json = normalizeImport(await file.text());
-      const c = countsOf(json);
-      const current = countsOf(readRaw());
-      const ok = window.confirm(
-        `백업 파일 "${file.name}"\n\n책 ${c.books}권 · 마인드맵 ${c.mindMaps}개 · 독후감 ${c.reviews}개\n\n` +
-          `지금 저장된 내용(책 ${current.books}권)을 이것으로 덮어씁니다. 진행할까요?`
-      );
-      if (!ok) return;
-      // 덮어쓰기 전에 현재 상태를 파일로 먼저 내려받아 둔다
-      const raw = readRaw();
-      if (raw) downloadJson(raw, "chaekgalpi-before-restore.json");
-      writeRaw(json);
-      window.location.replace("/");
+      await job();
     } catch (e) {
-      setNote(`복구 실패: ${e instanceof Error ? e.message : String(e)}`);
+      setNote(`되돌리지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
   return (
-    <div className="paper-texture min-h-screen px-5 pb-28 pt-6 text-stone-800">
-      <header className="mb-5 border-b-2 border-ink pb-2">
-        <p className="text-[9px] font-medium tracking-[0.4em] text-stone-500">BACKUP</p>
-        <h1 className="font-serif text-2xl font-black tracking-tight text-ink">백업</h1>
-        <Link to="/" className="mt-1 inline-block text-xs text-emerald-700 underline">
-          ← 서재로 돌아가기
-        </Link>
+    <div className="paper-texture min-h-screen px-5 pb-28 pt-4 text-stone-800">
+      <header className="page-head">
+        <div>
+          <span className="page-eyebrow">내 기록 지키기</span>
+          <h1 className="page-title">백업</h1>
+        </div>
       </header>
 
       <BackupPanel />
 
-      <BookmoryImport />
-
-      <section className="mt-8 border-t border-stone-200 pt-5">
-        <h2 className="mb-1 font-serif text-base font-bold text-ink">백업 파일에서 복구</h2>
-        <p className="mb-2 text-[11px] text-stone-500">
-          내려받거나 메일로 받은 .json 파일로 데이터를 되돌립니다.
-        </p>
-        {note && (
-          <p className="mb-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {note}
-          </p>
+      <section className="paper-card mt-3 p-4">
+        <h2 className="card-title">되돌리기</h2>
+        <p className="helper mt-0.5">이 기기에 날마다 자동으로 한 벌씩 보관해요 (최근 7벌). 파일로도 되돌릴 수 있어요.</p>
+        {note && <p className="note note-bad mt-3">{note}</p>}
+        {snaps.length > 0 && (
+          <ul className="mt-2 divide-y divide-stone-100">
+            {snaps.map((s) => (
+              <li key={s.key} className="flex items-center gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold text-stone-800">
+                    {new Date(s.at).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" })}
+                  </p>
+                  <p className="helper">
+                    책 {s.books}권 · 마인드맵 {s.mindMaps}개 · 독후감 {s.reviews}개
+                  </p>
+                </div>
+                <button
+                  onClick={() =>
+                    void attempt(async () => {
+                      const raw = await loadSnapshot(s.key);
+                      if (!raw) throw new Error("보관된 내용을 찾을 수 없어요");
+                      await restore(raw, `${new Date(s.at).toLocaleString("ko-KR")} 보관본`);
+                    })
+                  }
+                  className="btn btn-sm btn-secondary"
+                >
+                  되돌리기
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-        <button
-          onClick={() => fileRef.current?.click()}
-          className="rounded border border-stone-400 px-3 py-1.5 text-xs font-semibold text-ink"
-        >
-          백업 파일 선택
+        <button onClick={() => fileRef.current?.click()} className="btn btn-secondary mt-3 w-full">
+          백업 파일(.json)에서 되돌리기
         </button>
         <input
           ref={fileRef}
@@ -65,11 +95,13 @@ export default function RecoverPage() {
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) void handleImport(f);
+            if (f) void attempt(async () => restore(await f.text(), f.name));
             e.target.value = "";
           }}
         />
       </section>
+
+      <BookmoryImport />
     </div>
   );
 }

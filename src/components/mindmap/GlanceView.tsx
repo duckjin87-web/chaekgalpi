@@ -101,7 +101,7 @@ export default function GlanceView({ title, groups, onClose, onJump }: {
       });
       parts.push(<Pill key={`g${g.id}`} x={140} y={cy} text={cut(g.label, 7)} fill={g.color} ink="#fff" fs={10} anchor="middle" strong />);
     }
-    parts.push(<Pill key="root" x={44} y={ry} text={cut(title, 5)} fill="#22335a" ink="#fff" fs={11} anchor="middle" strong />);
+    parts.push(<Pill key="root" x={44} y={ry} text={cut(title, 5)} fill="rgb(var(--accent-700))" ink="#fff" fs={11} anchor="middle" strong />);
     view = <svg viewBox={`0 0 400 ${H}`} className="block h-auto w-full">{parts}</svg>;
   } else if (style === "radial") {
     const S = 440;
@@ -133,7 +133,7 @@ export default function GlanceView({ title, groups, onClose, onJump }: {
       <svg viewBox={`-30 40 ${S + 60} ${S - 80}`} className="block h-auto w-full">
         {parts}
         {labels}
-        <circle cx={c} cy={c} r={34} fill="#22335a" />
+        <circle cx={c} cy={c} r={34} fill="rgb(var(--accent-700))" />
         <text x={c} y={c - 3} fontSize={11} fontWeight={800} textAnchor="middle" fill="#fff">{cut(title, 4)}</text>
         <text x={c} y={c + 11} fontSize={11} fontWeight={800} textAnchor="middle" fill="#fff">{title.length > 4 ? cut(title.slice(4).trim(), 4) : ""}</text>
       </svg>
@@ -141,7 +141,7 @@ export default function GlanceView({ title, groups, onClose, onJump }: {
   } else if (style === "tree") {
     view = (
       <div className="text-center">
-        <span className="inline-block rounded-xl bg-[#22335a] px-3 py-1.5 text-[13px] font-extrabold text-white">{title}</span>
+        <span className="inline-block rounded-xl bg-emerald-700 px-3 py-1.5 text-[13px] font-extrabold text-white">{title}</span>
         <div className="mt-3 grid gap-1.5 border-t-2 border-stone-200 pt-3" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(G.length, 1), 4)}, minmax(0,1fr))` }}>
           {G.map((g) => (
             <div key={g.id ?? "etc"}>
@@ -204,14 +204,14 @@ export default function GlanceView({ title, groups, onClose, onJump }: {
           <div className="truncate text-[16px] font-extrabold text-stone-900">{title}</div>
           <div className="text-[12px] text-stone-500">한눈에 보기 · 노드 {total}개 · 장 {G.filter((g) => g.id).length}개</div>
         </div>
-        <button onClick={onClose} className="rounded-xl bg-stone-900 px-3.5 py-2 text-[13px] font-bold text-white">닫기</button>
+        <button onClick={onClose} className="btn btn-sm btn-secondary">닫기</button>
       </div>
       <div className="flex gap-1.5 overflow-x-auto px-4 py-2.5" style={{ scrollbarWidth: "none" }}>
         {STYLES.map(([k, l]) => (
           <button
             key={k}
             onClick={() => pick(k)}
-            className={`flex-none rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${style === k ? "border-[#22335a] bg-[#22335a] text-white" : "border-stone-300 bg-white text-stone-700"}`}
+            className={`flex-none rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${style === k ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-700"}`}
           >
             {l}
           </button>
@@ -224,7 +224,7 @@ export default function GlanceView({ title, groups, onClose, onJump }: {
         <div className="absolute inset-x-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xl" style={{ bottom: "calc(env(safe-area-inset-bottom) + 14px)" }}>
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1 whitespace-pre-wrap text-[14px] leading-relaxed text-stone-800">
-              {picked.ownPage && picked.page != null && <span className="mr-1 rounded-md bg-[#eef1f8] px-1.5 text-[12px] font-extrabold text-[#22335a]">P{picked.page}</span>}
+              {picked.ownPage && picked.page != null && <span className="mr-1 rounded-md bg-emerald-50 px-1.5 text-[12px] font-extrabold text-emerald-700">P{picked.page}</span>}
               {picked.important && <span className="text-amber-500">★ </span>}
               {picked.body}
             </div>

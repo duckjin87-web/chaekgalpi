@@ -27,14 +27,14 @@ export default function NodeStyleSheet({ data, isMemo, onChange, onAutoSize, onC
   return (
     <div className="sheet-backdrop nodrag nopan nowheel fixed inset-0 z-[56] flex items-end justify-center bg-black/25" onClick={onClose}>
       <div
-        className="sheet w-full max-w-lg rounded-t-3xl bg-white px-5 pt-3 text-stone-800 shadow-2xl"
+        className="sheet w-full max-w-lg bg-white px-5 pt-3 text-stone-800 shadow-2xl"
         style={{ paddingBottom: "calc(18px + env(safe-area-inset-bottom, 0px))" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
+        <div className="sheet-grip" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-bold">꾸미기</h2>
-          <button onClick={onClose} className="h-9 rounded-full bg-stone-100 px-4 text-sm text-stone-600">
+          <button onClick={onClose} className="btn btn-sm btn-secondary">
             닫기
           </button>
         </div>
@@ -160,7 +160,7 @@ export default function NodeStyleSheet({ data, isMemo, onChange, onAutoSize, onC
         {!isMemo && data.manualSize && (
           <button
             onClick={onAutoSize}
-            className="mt-4 h-11 w-full rounded-xl bg-stone-100 text-sm font-semibold text-stone-700"
+            className="btn btn-secondary mt-4 w-full"
           >
             크기 자동 맞춤 (글에 맞게)
           </button>
@@ -169,7 +169,7 @@ export default function NodeStyleSheet({ data, isMemo, onChange, onAutoSize, onC
         {data.photoUrl && (
           <button
             onClick={() => onChange({ photoUrl: undefined })}
-            className="mt-4 h-11 w-full rounded-xl bg-red-50 text-sm font-semibold text-red-600"
+            className="btn btn-secondary mt-4 w-full text-red-600"
           >
             사진 삭제
           </button>

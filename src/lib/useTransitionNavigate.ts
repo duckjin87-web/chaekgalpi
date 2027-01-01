@@ -9,7 +9,11 @@ interface TransitionOptions {
   state?: unknown;
 }
 
-type StartViewTransition = (cb: () => void) => { finished: Promise<void> };
+type StartViewTransition = (cb: () => void) => {
+  finished: Promise<void>;
+  ready?: Promise<void>;
+  updateCallbackDone?: Promise<void>;
+};
 
 /**
  * 화면 전환 애니메이션과 함께 이동한다 (View Transitions API).
@@ -33,10 +37,17 @@ export function useTransitionNavigate() {
     if (opts.sharedEl && root.dataset.theme === "paper") {
       opts.sharedEl.style.setProperty("view-transition-name", "book-cover");
     }
+    const done = () => {
+      delete root.dataset.nav;
+      opts.sharedEl?.style.removeProperty("view-transition-name");
+    };
     try {
       const transition = start(() => flushSync(go));
-      void transition.finished.catch(() => {}).then(() => delete root.dataset.nav);
+      // 빠르게 두 번 눌러 전환이 취소되면 ready 가 거절된다 — 정상 동작이니 오류로 남기지 않는다
+      transition.ready?.catch(() => {});
+      void transition.finished.catch(() => {}).then(done);
     } catch {
+      done();
       go();
     }
   };

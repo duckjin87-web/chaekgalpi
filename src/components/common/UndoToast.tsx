@@ -17,20 +17,20 @@ export default function UndoToast() {
     >
       <div
         key={item?.id}
-        className="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900/95 py-2.5 pl-4 pr-2 text-[14px] text-white shadow-xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(.3,1.3,.5,1)]"
+        className="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-stone-900/95 min-h-[52px] py-2 pl-4 pr-2 text-[14px] text-white shadow-xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(.3,1.3,.5,1)]"
         style={{ transform: item ? "none" : "translateY(140%)", opacity: item ? 1 : 0, pointerEvents: item ? "auto" : "none", visibility: item ? "visible" : "hidden", transitionProperty: "transform, opacity, visibility" }}
         aria-hidden={!item}
       >
-        <span className="truncate">{item?.text}</span>
-        <button
+        <span className="line-clamp-3 py-1 leading-snug">{item?.text}</span>
+        {item?.undo && <button
           onClick={() => {
-            item?.undo();
+            item.undo?.();
             clear();
           }}
           className="h-9 flex-none rounded-xl px-3 font-bold text-amber-300 active:bg-white/10"
         >
           되돌리기
-        </button>
+        </button>}
       </div>
     </div>
   );

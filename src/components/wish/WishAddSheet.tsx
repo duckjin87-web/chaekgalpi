@@ -84,14 +84,14 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
   return (
     <div className="sheet-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-black/30" onClick={onClose}>
       <div
-        className="sheet flex max-h-[85vh] w-full max-w-md flex-col rounded-t-3xl bg-white px-5 pt-3 text-stone-800 shadow-2xl"
+        className="sheet flex max-h-[85vh] w-full max-w-md flex-col bg-white px-5 pt-3 text-stone-800 shadow-2xl"
         style={{ paddingBottom: "calc(18px + env(safe-area-inset-bottom, 0px))" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 flex-none rounded-full bg-stone-300" />
+        <div className="sheet-grip" />
         <div className="mb-3 flex flex-none items-center justify-between">
           <h2 className="text-base font-bold">읽고 싶은 책 담기</h2>
-          <button onClick={onClose} className="h-9 rounded-full bg-stone-100 px-4 text-sm text-stone-600">
+          <button onClick={onClose} className="btn btn-sm btn-secondary">
             닫기
           </button>
         </div>
@@ -118,19 +118,19 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
             placeholder="책 제목"
             enterKeyHint="done"
             autoComplete="off"
-            className="h-12 min-w-0 flex-1 rounded-xl border-0 bg-stone-100 px-3 text-base outline-none"
+            className="field h-12 min-w-0 flex-1"
           />
           <button
             type="submit"
             disabled={!title.trim() || phase === "searching"}
-            className="h-12 flex-none rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white disabled:opacity-40"
+            className="btn btn-primary flex-none"
           >
             {phase === "searching" ? "찾는 중…" : "저장"}
           </button>
         </form>
 
         {dupMsg && (
-          <p role="alert" className="mt-3 flex-none rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900">
+          <p role="alert" className="note note-warn mt-3 flex-none font-semibold">
             {dupMsg}
           </p>
         )}
@@ -162,7 +162,7 @@ export default function WishAddSheet({ onClose, onSaved }: WishAddSheetProps) {
             </ul>
             <button
               onClick={() => save({ title: title.trim() })}
-              className="mt-3 h-11 flex-none rounded-xl bg-stone-100 text-sm text-stone-600"
+              className="btn btn-secondary mt-3 flex-none"
             >
               목록에 없어요 · 입력한 제목 그대로 저장
             </button>

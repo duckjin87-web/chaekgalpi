@@ -61,14 +61,14 @@ export default function SessionReward() {
       onClick={clear}
       role="status"
     >
-      <div className={`reward-pop w-full max-w-sm overflow-hidden rounded-3xl bg-white p-5 shadow-2xl ${leaving ? "translate-y-4" : ""} transition-transform duration-300`}>
+      <div className={`reward-pop w-full max-w-sm dialog overflow-hidden p-5 ${leaving ? "translate-y-4" : ""} transition-transform duration-300`}>
         <div className="flex items-center gap-4">
           {/* 오늘 목표 고리 */}
           <div className="relative h-16 w-16 flex-none">
             <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
-              <circle cx="32" cy="32" r={R} fill="none" stroke="#eee" strokeWidth="6" />
+              <circle cx="32" cy="32" r={R} fill="none" stroke="rgb(var(--accent-600) / 0.15)" strokeWidth="6" />
               <circle
-                cx="32" cy="32" r={R} fill="none" stroke={goalRatio >= 1 ? "#c0392b" : "#22335a"} strokeWidth="6" strokeLinecap="round"
+                cx="32" cy="32" r={R} fill="none" stroke={goalRatio >= 1 ? "rgb(var(--second-500))" : "rgb(var(--accent-600))"} strokeWidth="6" strokeLinecap="round"
                 strokeDasharray={C}
                 strokeDashoffset={C * (1 - (go ? goalRatio : Math.max(0, (r.todaySec - r.sec) / (r.goalSec || 1))))}
                 style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1) .15s" }}
@@ -103,7 +103,7 @@ export default function SessionReward() {
             <div className="relative h-2.5 overflow-hidden rounded-full bg-stone-100">
               <div className="absolute inset-y-0 left-0 rounded-full bg-stone-300" style={{ width: `${fromPct}%` }} />
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-[#22335a]"
+                className="absolute inset-y-0 left-0 rounded-full bg-emerald-600"
                 style={{ width: `${go ? toPct : fromPct}%`, transition: "width 1s cubic-bezier(.2,.8,.2,1) .25s" }}
               />
             </div>

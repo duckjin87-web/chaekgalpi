@@ -116,6 +116,8 @@ export default async function handler(req: any, res: any) {
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${apiKey}`,
       {
         method: "POST",
+        // 응답이 없으면 끊고 기본 질문으로 (함수 제한 시간까지 매달리지 않게)
+        signal: AbortSignal.timeout(25000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: buildPrompt(body) }] }],

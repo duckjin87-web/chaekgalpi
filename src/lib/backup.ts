@@ -5,7 +5,7 @@
  * 여기서는 그 내용을 파일로 내려받거나, 백업 파일로 되돌리는 기능만 제공한다.
  */
 
-export const LIBRARY_KEY = "chaekgalpi-library";
+import { LIBRARY_KEY, freezeWrites } from "./persistStorage";
 
 export interface Counts {
   books: number;
@@ -40,12 +40,16 @@ export function readRaw(): string | null {
   }
 }
 
-export function writeRaw(json: string) {
+/** 백업 내용으로 통째로 바꾼 뒤 앱을 다시 연다. 다시 열릴 때까지 지금 화면이 덮어쓰지 못하게 잠근다. */
+export function restoreAndReload(json: string) {
   localStorage.setItem(LIBRARY_KEY, json);
+  freezeWrites();
+  window.location.replace("/");
 }
 
 export function backupFileName() {
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const d = new Date();
+  const stamp = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, "-");
   return `chaekgalpi-backup-${stamp}.json`;
 }
 

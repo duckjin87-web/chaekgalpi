@@ -6,8 +6,7 @@ import AddBookModal from "../components/library/AddBookModal";
 import LibraryToolbar from "../components/library/LibraryToolbar";
 import ThreeTierShelf from "../components/library/ThreeTierShelf";
 import JournalSummary from "../components/library/JournalSummary";
-import ReadingNowCard from "../components/library/ReadingNowCard";
-import SwipeRow from "../components/common/SwipeRow";
+import ReadingCoverflow from "../components/library/ReadingCoverflow";
 import TLink from "../components/common/TLink";
 
 const SIX_MONTHS_MS = 6 * 30 * 24 * 60 * 60 * 1000;
@@ -81,24 +80,23 @@ export default function LibraryPage() {
     .filter((b) => b.status === "읽고싶음")
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  // 연도 · 월 필터는 통계 메뉴에서 보므로 서재에서는 뺐다
-  const dateFilteredFinishedBooks = finishedBooks;
-
   const now = Date.now();
-  const recentFinished = dateFilteredFinishedBooks.filter(
+  const recentFinished = finishedBooks.filter(
     (b) => now - readDate(b).getTime() <= SIX_MONTHS_MS
   );
-  const olderFinished = dateFilteredFinishedBooks.filter(
+  const olderFinished = finishedBooks.filter(
     (b) => now - readDate(b).getTime() > SIX_MONTHS_MS
   );
 
   return (
-    <div className="paper-texture min-h-screen px-5 pb-24 pt-4">
-      <header className="journal-header mb-4 flex flex-col gap-0.5 px-1">
-        <span className="text-[13px] font-semibold text-stone-500">
-          {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
-        </span>
-        <h1 className="font-serif text-[34px] font-extrabold leading-tight tracking-tight text-ink">책갈피</h1>
+    <div className="paper-texture min-h-screen px-5 pb-28 pt-4">
+      <header className="page-head">
+        <div>
+          <span className="page-eyebrow">
+            {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
+          </span>
+          <h1 className="page-title">책갈피</h1>
+        </div>
       </header>
 
       <LibraryToolbar
@@ -111,15 +109,11 @@ export default function LibraryPage() {
       {/* 읽는 중 (카드 = 표지 + 상태) */}
       {readingBooks.length > 0 && (
         <div className="mb-6">
-          <div className="mb-1 flex items-baseline gap-2">
-            <p className="font-serif text-[22px] font-bold tracking-tight text-ink">읽는 중</p>
-            <span className="text-[12px] text-stone-500">{readingBooks.length}권 · ▶ 눌러 바로 읽기</span>
+          <div className="flex items-baseline gap-2 px-1">
+            <h2 className="section-title">읽는 중</h2>
+            <span className="helper">{readingBooks.length}권</span>
           </div>
-          <SwipeRow className="stagger">
-            {readingBooks.map((book) => (
-              <ReadingNowCard key={book.id} book={book} />
-            ))}
-          </SwipeRow>
+          <ReadingCoverflow books={readingBooks} />
         </div>
       )}
 
@@ -127,7 +121,7 @@ export default function LibraryPage() {
       {wishBooks.length > 0 && (statusFilter === "전체" || statusFilter === "읽고싶음") && (
         <TLink
           to="/wish"
-          className="paper-card mb-6 flex items-center justify-between rounded-2xl px-4 py-3 text-[15px] font-semibold text-stone-800"
+          className="paper-card mb-6 flex items-center justify-between px-4 py-3.5 text-[15px] font-semibold text-stone-800"
         >
           <span>읽고 싶은 책 {wishBooks.length}권 · 도서관 대여 상태 보기</span>
           <span className="text-stone-400">›</span>
@@ -135,7 +129,7 @@ export default function LibraryPage() {
       )}
 
       {filteredBooks.length === 0 && (
-        <p className="mb-4 text-sm text-stone-400">조건에 맞는 책이 없어요.</p>
+        <p className="helper mb-4 px-1">{books.length ? "조건에 맞는 책이 없어요." : "아직 담은 책이 없어요. 아래 ‘책 추가’로 첫 책을 담아 보세요."}</p>
       )}
 
       {/* 저널형 요약 — 오늘의 독서 · 이번 달 완독 · 마인드맵 기록 · 월별 완독 */}

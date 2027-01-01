@@ -3,6 +3,8 @@
  * 1) 지원되면 screen.orientation.lock("portrait") — 설치 앱에서 기기 회전 자체를 막음 (첫 터치 · 앱 복귀 때 다시 시도)
  * 2) 그래도 가로로 돌아가면 앱 전체를 반대로 돌려 세로 화면 그대로 보이게 한다 (휴대폰 터치 화면만)
  */
+import { isDeviceLandscape } from "./orientation";
+
 type Lockable = ScreenOrientation & { lock?: (o: string) => Promise<void> };
 
 function tryLock() {
@@ -18,7 +20,7 @@ function apply() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const phone = window.matchMedia("(pointer: coarse)").matches && Math.min(w, h) < 600;
-  const landscape = w > h;
+  const landscape = w > h && isDeviceLandscape();
   root.classList.remove("rot-cw", "rot-ccw");
   if (!phone || !landscape) return;
   const angle = screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 90;

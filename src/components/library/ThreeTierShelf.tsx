@@ -219,6 +219,13 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
   const bestMaxW = Math.round(coverRowH * 0.68 * 5 + 8 * 4);
   const updateBook = useLibraryStore((s) => s.updateBook);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // 아직 조회하지 않은 책의 책등을 자동으로 채운다 (동시 2건).
   // 자동으로 못 찾은 책은 '정보 수정'에서 YES24 상품번호를 직접 넣을 수 있다.
@@ -233,16 +240,17 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
     );
     if (pending.length === 0) return;
 
-    let cancelled = false;
     const queue = [...pending];
 
     async function worker() {
-      while (!cancelled) {
+      while (mountedRef.current) {
         const book = queue.shift();
         if (!book) return;
+        // 목록이 바뀌어 이 작업이 겹쳐 돌아도 같은 책을 두 번 묻지 않는다
+        if (inFlightRef.current.has(book.id)) continue;
         inFlightRef.current.add(book.id);
-        const { spineUrl, definitive } = await fetchSpineUrl(book.isbn, book.title);
-        if (cancelled) return;
+        const { spineUrl, definitive } = await fetchSpineUrl(book.isbn, book.title).catch(() => ({ spineUrl: null, definitive: false }));
+        inFlightRef.current.delete(book.id);
 
         // 통신 실패(definitive=false)면 아무것도 기록하지 않는다.
         // → '조회 완료'로 굳지 않고, 다음에 앱을 열 때 다시 시도한다.
@@ -253,7 +261,7 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
 
         updateBook(book.id, {
           // 수동으로 지정해 둔 책등이 있으면 덮어쓰지 않는다
-          spineUrl: book.spineUrl ?? spineUrl ?? undefined,
+          spineUrl: useLibraryStore.getState().books.find((b) => b.id === book.id)?.spineUrl ?? spineUrl ?? undefined,
           spineChecked: true,
           spineV: SPINE_V,
           spineFailAt: undefined,
@@ -262,10 +270,6 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
     }
     void worker();
     void worker();
-
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allBooks.map((b) => `${b.id}:${b.spineV ?? 0}:${b.spineChecked ? 1 : 0}:${b.spineFailAt ?? 0}`).join(",")]);
 
@@ -278,10 +282,10 @@ export default function ThreeTierShelf({ recentBooks, oldBooks, allBooks }: Thre
   return (
     <section className="mt-6">
       <div className="mb-2 flex items-baseline gap-2 px-1">
-        <h2 className="font-serif text-[22px] font-bold tracking-tight text-ink">나의 서재</h2>
+        <h2 className="section-title">나의 서재</h2>
       </div>
 
-      <div className="wood-frame overflow-hidden rounded-md p-2">
+      <div className="wood-frame overflow-hidden rounded-[var(--r-card)] p-2">
         <div className="flex flex-col gap-1">
           <Tier label="1단 · 읽은 책 (~6개월)" h={tierH}>
             {recentBooks.length > 0 ? (

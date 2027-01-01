@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { snapshotBooks, useLibraryStore } from "../store/useLibraryStore";
-import { useUndoStore } from "../store/useUndoStore";
+import { notify, useUndoStore } from "../store/useUndoStore";
 import MindMapEditor from "../components/mindmap/MindMapEditor";
 import ReviewEditor from "../components/review/ReviewEditor";
 import EditBookModal from "../components/library/EditBookModal";
 import CompletionCelebration from "../components/common/CompletionCelebration";
 import TouchScrollbar from "../components/common/TouchScrollbar";
 import { useViewport } from "../lib/useViewport";
-import { percentToPage } from "../lib/progress";
+import { daysReading, percentToPage } from "../lib/progress";
 import { lookupMissingMeta } from "../lib/bookSearch";
 import { useThemeSettings } from "../lib/appTheme";
+import { statusLabel } from "../lib/bookDup";
 import TLink from "../components/common/TLink";
 import ReadingLogCard from "../components/timer/ReadingLogCard";
 import Collapse from "../components/common/Collapse";
@@ -25,15 +26,13 @@ const statusStyle: Record<BookStatus, string> = {
   완독: "bg-amber-100 text-amber-700",
 };
 
-function daysSince(iso?: string): number | null {
-  if (!iso) return null;
-  const start = new Date(iso).getTime();
-  if (Number.isNaN(start)) return null;
-  const diff = Date.now() - start;
-  return Math.max(1, Math.floor(diff / 86400000) + 1);
+/** 다른 책으로 넘어가면 화면 상태(입력 중인 쪽수 · 축하 · 탭)를 처음부터 새로 시작한다 */
+export default function BookDetailPage() {
+  const { bookId } = useParams<{ bookId: string }>();
+  return <BookDetail key={bookId} />;
 }
 
-export default function BookDetailPage() {
+function BookDetail() {
   const { bookId } = useParams<{ bookId: string }>();
   const navigate = useNavigate();
   const book = useLibraryStore((s) => s.books.find((b) => b.id === bookId));
@@ -131,6 +130,8 @@ export default function BookDetailPage() {
       // 빌려서 읽기 시작하면 시작일을 오늘로
       ...(next === "읽는중" && !book.startDate ? { startDate: new Date().toISOString() } : {}),
       ...(book.status === "완독" ? { finishDate: undefined } : {}),
+      // 다시 읽기: 끝 쪽수를 그대로 두면 곧바로 다시 완독 처리되므로 처음부터
+      ...((book.currentPage ?? 0) >= (book.bookType === "전자책" ? 100 : book.pageCount ?? Infinity) ? { currentPage: 0 } : {}),
     });
   }
 
@@ -140,9 +141,9 @@ export default function BookDetailPage() {
 
   if (!book || !bookId) {
     return (
-      <div className="p-6">
-        <p className="text-stone-500">책을 찾을 수 없어요.</p>
-        <Link to="/" className="text-emerald-700 hover:underline">
+      <div className="paper-texture flex min-h-screen flex-col items-center justify-center gap-4 p-6">
+        <p className="section-title">책을 찾을 수 없어요</p>
+        <Link to="/" className="btn btn-primary">
           서재로 돌아가기
         </Link>
       </div>
@@ -192,13 +193,13 @@ export default function BookDetailPage() {
       if (mode === "share") {
         const shared = await sharePdf(blob, filename, book.title);
         if (!shared) {
-          alert("이 브라우저는 파일 공유를 지원하지 않아 PDF를 저장했어요.\n저장된 파일을 메일·드라이브에 첨부해 주세요.");
+          notify("파일 공유를 지원하지 않아 PDF로 저장했어요");
         }
       } else {
         downloadBlob(blob, filename);
       }
     } catch (err: any) {
-      alert(`내보내기에 실패했어요.\n${String(err?.message ?? err)}`);
+      notify(`내보내기에 실패했어요: ${String(err?.message ?? err)}`);
       setTab(originalTab);
     } finally {
       setExporting(null);
@@ -209,12 +210,12 @@ export default function BookDetailPage() {
     if (pageDraft === null) return;
     const n = Number(pageDraft);
     updateBook(currentBook.id, {
-      currentPage: pageDraft.trim() === "" || Number.isNaN(n) ? undefined : Math.max(0, n),
+      currentPage: pageDraft.trim() === "" || Number.isNaN(n) ? undefined : Math.min(total || Infinity, Math.max(0, Math.round(n))),
     });
     setPageDraft(null);
   }
 
-  const days = daysSince(book.startDate ?? book.createdAt);
+  const days = daysReading(book);
   const isEbook = book.bookType === "전자책";
   const total = isEbook ? 100 : book.pageCount ?? 0;
   const current = book.currentPage ?? 0;
@@ -242,68 +243,44 @@ export default function BookDetailPage() {
       : null;
 
   return (
-    <div ref={scrollRef} className="paper-texture h-screen overflow-y-auto">
-      <div className="paper-texture sticky top-0 z-30 flex items-center justify-between px-5 pb-1 pt-3">
-        <TLink to="/" back className="text-sm text-stone-500 hover:underline">
-          ← 서재로
+    <div ref={scrollRef} className="paper-texture h-[100dvh] overflow-y-auto">
+      <div className="paper-texture sticky top-0 z-30 flex h-12 items-center justify-between px-3">
+        <TLink to="/" back className="btn btn-sm btn-text text-stone-600">
+          ‹ 서재
         </TLink>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setShowInfo((v) => !v)}
-            className="text-xs text-stone-400 hover:text-stone-600"
-          >
-            {showInfo ? "정보 접기 ▲" : "정보 펼치기 ▼"}
+        <div className="flex items-center">
+          <button onClick={() => setShowInfo((v) => !v)} aria-expanded={showInfo} className="btn btn-sm btn-text text-stone-500">
+            {showInfo ? "정보 접기" : "정보 펼치기"}
           </button>
-          {/* 항상 접근 가능한 메뉴 */}
           <div className="relative">
-            <button
-              onClick={() => setShowMenu((v) => !v)}
-              className="rounded px-1.5 py-0.5 text-lg leading-none text-stone-500 hover:bg-stone-100"
-              aria-label="메뉴"
-            >
+            <button onClick={() => setShowMenu((v) => !v)} aria-haspopup="menu" aria-expanded={showMenu} className="btn-icon text-xl" aria-label="메뉴">
               ⋮
             </button>
             {showMenu && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-                <div className="paper-card absolute right-0 z-50 mt-1 w-40 overflow-hidden rounded-md py-1 text-sm">
-                  <button
-                    onClick={() => {
-                      setShowMenu(false);
-                      setShowEditModal(true);
-                    }}
-                    className="block w-full px-3 py-2 text-left text-stone-700 hover:bg-stone-100"
-                  >
-                    ✏️ 정보 수정
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowMenu(false);
-                      void handleExport("download");
-                    }}
-                    className="block w-full px-3 py-2 text-left text-stone-700 hover:bg-stone-100"
-                  >
-                    📄 PDF 저장
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowMenu(false);
-                      void handleExport("share");
-                    }}
-                    className="block w-full px-3 py-2 text-left text-stone-700 hover:bg-stone-100"
-                  >
-                    📤 공유하기
-                  </button>
-                  <div className="my-1 border-t border-stone-200" />
-                  <button
-                    onClick={() => {
-                      setShowMenu(false);
-                      handleDelete();
-                    }}
-                    className="block w-full px-3 py-2 text-left text-red-600 hover:bg-red-50"
-                  >
-                    🗑 책 삭제
-                  </button>
+                <div role="menu" className="menu absolute right-0 z-50 mt-1 w-44">
+                  {(
+                    [
+                      ["정보 수정", () => setShowEditModal(true)],
+                      ["PDF 저장", () => void handleExport("download")],
+                      ["공유하기", () => void handleExport("share")],
+                      ["책 삭제", handleDelete],
+                    ] as const
+                  ).map(([label, run]) => (
+                    <button
+                      key={label}
+                      role="menuitem"
+                      disabled={!!exporting}
+                      onClick={() => {
+                        setShowMenu(false);
+                        run();
+                      }}
+                      className={label === "책 삭제" ? "text-red-600" : ""}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </>
             )}
@@ -312,52 +289,48 @@ export default function BookDetailPage() {
       </div>
 
       {showInfo && (
-        <div className="space-y-3 px-5 pt-1">
-            {/* 매거진 화보형 헤더 */}
-            <div className="relative mt-2">
-              {/* 뒤에 깔린 잉크색 종이 레이어 */}
-              <div className="absolute inset-0 translate-x-1 translate-y-1.5 rotate-[1.2deg] rounded-sm bg-ink opacity-85" />
-              <div className="paper-card relative flex gap-4 rounded-sm p-4">
+        <div className="space-y-3 px-5">
+            <div>
+              <div className="paper-card relative flex gap-4 p-4">
                 <div className="vt-cover-detail relative w-[110px] flex-shrink-0">
                   <span className="tape tape-tl" />
                   {book.coverUrl ? (
                     <img
                       src={book.coverUrl}
                       alt={book.title}
-                      className="block w-full rounded-sm object-contain shadow-md"
+                      className="block w-full rounded-md object-contain shadow-md"
                     />
                   ) : (
-                    <div className="flex aspect-[3/4] w-full items-center justify-center rounded-sm bg-gradient-to-br from-stone-300 to-stone-400 text-3xl shadow-md">
-                      📖
+                    <div className="flex aspect-[2/3] w-full items-center justify-center rounded-md bg-emerald-700 p-2 text-center text-[13px] font-bold leading-snug text-white shadow-md">
+                      <span className="line-clamp-4">{book.title}</span>
                     </div>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[9px] tracking-[0.35em] text-stone-400">NOW READING</p>
-                  <h1 className="mt-0.5 font-serif text-2xl font-black leading-tight tracking-tight text-ink">
+                  <h1 className="font-serif text-[22px] font-extrabold leading-tight tracking-tight text-ink">
                     {book.title}
                   </h1>
                   <p className="mt-1 text-sm text-stone-600">{book.author}</p>
                   {book.publisher && (
-                    <p className="text-xs tracking-wide text-stone-400">{book.publisher}</p>
+                    <p className="text-[13px] text-stone-500">{book.publisher}</p>
                   )}
                   <div className="relative mt-2 inline-block">
                     <button
                       onClick={() => setStatusMenu((v) => !v)}
                       aria-expanded={statusMenu}
                       aria-haspopup="menu"
-                      className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] font-medium tracking-[0.15em] transition-transform hover:scale-105 ${statusStyle[book.status]}`}
+                      className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-semibold ${statusStyle[book.status]}`}
                       title="눌러서 상태 바꾸기"
                     >
-                      {book.status}
-                      <span aria-hidden="true" className="text-[9px] opacity-70">▾</span>
+                      {statusLabel(book.status)}
+                      <span aria-hidden="true" className="text-[12px] opacity-70">▾</span>
                     </button>
                     {statusMenu && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setStatusMenu(false)} />
                         <div
                           role="menu"
-                          className="absolute left-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-xl border border-stone-200 bg-white text-sm shadow-xl"
+                          className="menu absolute left-0 top-full z-50 mt-1 w-40"
                         >
                           {(["읽고싶음", "읽는중", "완독"] as BookStatus[]).map((s) => (
                             <button
@@ -365,9 +338,7 @@ export default function BookDetailPage() {
                               role="menuitemradio"
                               aria-checked={book.status === s}
                               onClick={() => changeStatus(s)}
-                              className={`flex h-11 w-full items-center justify-between px-3 text-left active:bg-stone-100 ${
-                                book.status === s ? "font-bold text-stone-900" : "text-stone-700"
-                              }`}
+                              className={book.status === s ? "font-bold" : ""}
                             >
                               {s === "읽고싶음" ? "읽고 싶음" : s === "읽는중" ? "읽는 중" : "완독"}
                               {book.status === s && <span aria-hidden="true">✓</span>}
@@ -377,54 +348,22 @@ export default function BookDetailPage() {
                       </>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-                    <button
-                      onClick={() => setShowEditModal(true)}
-                      className="text-stone-500 hover:underline"
-                    >
-                      정보 수정
-                    </button>
-                    <button onClick={handleDelete} className="text-red-500 hover:underline">
-                      삭제
-                    </button>
-                    <span className="h-3 w-px bg-stone-300" />
-                    <button
-                      onClick={() => void handleExport("download")}
-                      disabled={!!exporting}
-                      className="text-ink hover:underline disabled:opacity-40"
-                    >
-                      PDF 저장
-                    </button>
-                    <button
-                      onClick={() => void handleExport("share")}
-                      disabled={!!exporting}
-                      className="text-ink hover:underline disabled:opacity-40"
-                    >
-                      공유하기
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>
 
             {/* 정보 칩 */}
-            <div className="grid grid-cols-3 gap-2">
-              <div className="paper-card rounded-lg border border-stone-200/60 p-2.5 text-center">
-                <p className="text-[11px] text-stone-400">📚 책 유형</p>
-                <p className="mt-0.5 text-sm font-medium text-stone-700">{book.bookType ?? "종이책"}</p>
-              </div>
-              <div className="paper-card rounded-lg border border-stone-200/60 p-2.5 text-center">
-                <p className="text-[11px] text-stone-400">📖 전체 페이지</p>
-                <p className="mt-0.5 text-sm font-medium text-stone-700">
-                  {book.pageCount ? `p. ${book.pageCount}` : isEbook ? "% 진도" : "—"}
-                </p>
-              </div>
-              <div className="paper-card rounded-lg border border-stone-200/60 p-2.5 text-center">
-                <p className="text-[11px] text-stone-400">🗓 출판</p>
-                <p className="mt-0.5 text-sm font-medium text-stone-700">
-                  {book.publishedDate ?? "—"}
-                </p>
-              </div>
+            <div className="paper-card grid grid-cols-3 divide-x divide-stone-200 py-3 text-center">
+              {[
+                ["책 유형", book.bookType ?? "종이책"],
+                ["전체 쪽수", book.pageCount ? `${book.pageCount}쪽` : isEbook ? "% 진도" : "—"],
+                ["출판", book.publishedDate ?? "—"],
+              ].map(([l, v]) => (
+                <div key={l} className="min-w-0 px-2">
+                  <p className="text-[12px] text-stone-500">{l}</p>
+                  <p className="mt-0.5 truncate text-[14px] font-semibold text-stone-800">{v}</p>
+                </div>
+              ))}
             </div>
 
             {/* 독서 기록 — 진행률 · 쪽수 입력 · 시간 · 속도 · 남은 분량 · 히스토리를 한 카드에 */}
@@ -454,7 +393,7 @@ export default function BookDetailPage() {
                 </div>
                 {/* 남은 분량 — 끝내지 않은 일이 눈에 보이면 이어 읽게 된다 */}
                 {remainingLabel && (
-                  <p className="mt-1.5 text-[11px] font-medium text-emerald-700">{remainingLabel}</p>
+                  <p className="mt-1.5 text-[12px] font-medium text-emerald-700">{remainingLabel}</p>
                 )}
                 {/* 네오 브루탈: 읽기 → 생각 → 독후감 단계 표시 */}
                 {theme === "brutal" && (
@@ -480,6 +419,7 @@ export default function BookDetailPage() {
                   {!isEbook && <span className="text-stone-400">p.</span>}
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={total}
                     value={pageDraft ?? current}
@@ -488,7 +428,7 @@ export default function BookDetailPage() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                     }}
-                    className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-center font-semibold text-stone-800"
+                    className="field w-20 py-1.5 text-center font-semibold"
                   />
                   <span className="text-stone-400">{isEbook ? "%" : `/ ${total}`}</span>
                   {ebookPage !== null && (
@@ -499,7 +439,7 @@ export default function BookDetailPage() {
                   <span className="ml-auto font-semibold text-emerald-700">{progress}%</span>
                 </div>
                 {isEbook && !book.pageCount && (
-                  <p className="mt-1.5 text-[11px] text-stone-400">
+                  <p className="mt-1.5 text-[12px] text-stone-400">
                     <button
                       onClick={() => setShowEditModal(true)}
                       className="text-emerald-700 underline"
@@ -515,14 +455,14 @@ export default function BookDetailPage() {
 
             {/* 책 소개 — 기본은 접힘 */}
             {book.description && (
-              <Collapse title="책 소개" className="rounded-xl paper-card border border-stone-200/60 p-4">
+              <Collapse title="책 소개" className="paper-card p-4">
                 <p className="whitespace-pre-line text-sm leading-relaxed text-stone-700">{book.description}</p>
               </Collapse>
             )}
 
             {/* 목차 */}
             {book.toc && book.toc.length > 0 && (
-              <Collapse title={`목차 (${book.toc.length})`} className="rounded-xl paper-card border border-stone-200/60 p-4">
+              <Collapse title={`목차 (${book.toc.length})`} className="paper-card p-4">
                 <ul className="space-y-1 text-sm leading-relaxed text-stone-700">
                   {book.toc.map((line, i) => (
                     <li key={i}>{line}</li>
@@ -533,7 +473,7 @@ export default function BookDetailPage() {
 
             {/* 태그 — 기본은 접힘 */}
             {book.tags.length > 0 && (
-              <Collapse title={`태그 (${book.tags.length})`} className="rounded-xl paper-card border border-stone-200/60 p-4">
+              <Collapse title={`태그 (${book.tags.length})`} className="paper-card p-4">
               <div className="flex flex-wrap gap-1.5">
                 {book.tags.map((t) => (
                   <span
@@ -548,8 +488,8 @@ export default function BookDetailPage() {
             )}
 
           {book.readingPrompts && (
-            <p className="text-center text-[11px] text-stone-400">
-              📖 서평 기반 생각거리는 '독후감' 탭에서 답을 적고, 새 질문으로 바꿀 수도 있어요
+            <p className="helper text-center">
+              서평 기반 생각거리는 '독후감' 탭에서 답을 적고, 새 질문으로 바꿀 수도 있어요
             </p>
           )}
         </div>
@@ -564,7 +504,7 @@ export default function BookDetailPage() {
       )}
 
       {/* 탭 (스크롤 시 상단 고정) — 02 밑줄이 고른 탭으로 미끄러진다 */}
-      <div ref={tabInd.ref} className="paper-texture sticky top-[38px] z-20 mt-3 flex gap-4 border-b border-stone-200 px-5">
+      <div ref={tabInd.ref} className="paper-texture sticky top-12 z-20 mt-3 flex gap-4 border-b border-stone-200 px-5">
         {(
           [
             ["mindmap", "마인드맵"],
@@ -575,14 +515,14 @@ export default function BookDetailPage() {
             key={k}
             data-tab={k}
             onClick={() => setTab(k)}
-            className={`pb-2 font-serif text-sm tracking-wide transition-colors ${tab === k ? "font-bold text-ink" : "text-stone-500"}`}
+            className={`h-11 text-[16px] transition-colors ${tab === k ? "font-bold text-ink" : "font-medium text-stone-500"}`}
           >
             {label}
           </button>
         ))}
         {tabInd.style && (
           <span
-            className="absolute bottom-[-1px] h-[2px] rounded-full bg-[#22335a] transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
+            className="absolute bottom-[-1px] h-[2px] rounded-full bg-emerald-600 transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
             style={{ left: tabInd.style.left, width: tabInd.style.width }}
           />
         )}
@@ -593,9 +533,9 @@ export default function BookDetailPage() {
         {tab === "mindmap" ? (
           <div
             className="w-full"
-            style={{ height: shortLandscape ? "calc(100vh - 78px)" : "calc(100vh - 90px)" }}
+            style={{ height: shortLandscape ? "calc(100dvh - 96px)" : "calc(100dvh - 108px)" }}
           >
-            <MindMapEditor bookId={bookId} />
+            <MindMapEditor key={bookId} bookId={bookId} />
           </div>
         ) : (
           <ReviewEditor bookId={bookId} />
@@ -606,9 +546,8 @@ export default function BookDetailPage() {
 
       {exporting && (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/40">
-          <div className="paper-card rounded-lg px-6 py-5 text-center">
-            <p className="text-2xl">📄</p>
-            <p className="mt-2 text-sm font-medium text-stone-700">{exporting}</p>
+          <div className="dialog px-6 py-5 text-center">
+            <p className="text-sm font-medium text-stone-700">{exporting}</p>
             <p className="mt-1 text-xs text-stone-400">잠시만 기다려 주세요</p>
           </div>
         </div>

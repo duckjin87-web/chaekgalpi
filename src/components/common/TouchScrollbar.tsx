@@ -118,7 +118,7 @@ export default function TouchScrollbar({ targetRef, hideDelay = 1400 }: TouchScr
         className="absolute right-[6px] top-0 h-full rounded-full transition-opacity duration-200"
         style={{
           width: 10,
-          background: "rgba(34,51,90,0.08)",
+          background: "rgb(var(--accent-700) / 0.08)",
           opacity: dragging ? 1 : 0,
         }}
       />
@@ -149,11 +149,11 @@ export default function TouchScrollbar({ targetRef, hideDelay = 1400 }: TouchScr
             width: dragging ? 12 : active ? 8 : 4,
             marginRight: dragging ? 4 : 6,
             background: dragging
-              ? "rgba(34,51,90,0.92)"
+              ? "rgb(var(--accent-700) / 0.92)"
               : active
-                ? "rgba(34,51,90,0.55)"
-                : "rgba(34,51,90,0.22)",
-            boxShadow: dragging ? "0 0 0 3px rgba(34,51,90,0.15)" : "none",
+                ? "rgb(var(--accent-700) / 0.55)"
+                : "rgb(var(--accent-700) / 0.22)",
+            boxShadow: dragging ? "0 0 0 3px rgb(var(--accent-700) / 0.15)" : "none",
           }}
         />
       </div>

@@ -98,9 +98,9 @@ html[data-theme="glass"] .sticky.paper-texture {
   -webkit-backdrop-filter: blur(14px) saturate(1.3);
   backdrop-filter: blur(14px) saturate(1.3);
 }
+html[data-theme="glass"] { --r-card: 18px; --r-ctl: 14px; }
 html[data-theme="glass"] .paper-card {
   background: rgba(255, 255, 255, 0.66);
-  border-radius: 18px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     inset 0 0 0 1px rgba(255, 255, 255, 0.8),
@@ -178,10 +178,11 @@ html[data-theme="brutal"] .font-serif {
 html[data-theme="brutal"] .paper-texture {
   background: var(--page-1);
 }
-html[data-theme="brutal"] .paper-card {
+html[data-theme="brutal"] { --r-card: 10px; --r-ctl: 8px; --r-sheet: 14px; }
+html[data-theme="brutal"] .paper-card,
+html[data-theme="brutal"] .dialog {
   background: #ffffff;
   border: 2.5px solid #111111;
-  border-radius: 10px;
   box-shadow: 4px 4px 0 #111111;
 }
 html[data-theme="brutal"] .tape {
@@ -192,13 +193,47 @@ html[data-theme="brutal"] [class*="text-emerald-"] {
 }
 html[data-theme="brutal"] button[class*="bg-emerald-"],
 html[data-theme="brutal"] button[class*="bg-amber-"],
-html[data-theme="brutal"] button.bg-ink {
+html[data-theme="brutal"] button.bg-ink,
+html[data-theme="brutal"] .btn-primary,
+html[data-theme="brutal"] .btn-secondary,
+html[data-theme="brutal"] .btn-danger,
+html[data-theme="brutal"] .chip {
   color: #111111;
   border: 2px solid #111111;
   box-shadow: 2px 2px 0 #111111;
 }
 html[data-theme="brutal"] button[class*="bg-emerald-"] {
   background-color: rgb(var(--accent-700));
+}
+html[data-theme="brutal"] .btn-primary,
+html[data-theme="brutal"] .chip-on {
+  background-color: rgb(var(--accent-700));
+}
+html[data-theme="brutal"] .btn-secondary {
+  background-color: #ffffff;
+}
+html[data-theme="brutal"] .btn-danger {
+  background-color: #ff8a7a;
+}
+html[data-theme="brutal"] .menu,
+html[data-theme="brutal"] .seg {
+  background-color: #ffffff;
+  border: 2px solid #111111;
+}
+html[data-theme="brutal"] .seg > button {
+  border: 0;
+  box-shadow: none;
+}
+html[data-theme="brutal"] .seg > button[aria-checked="true"],
+html[data-theme="brutal"] .seg > button[aria-selected="true"] {
+  background-color: rgb(var(--second-400));
+}
+html[data-theme="brutal"] .cf-cover {
+  border: 2.5px solid #111111;
+  box-shadow: 4px 4px 0 #111111;
+}
+html[data-theme="brutal"] button.cf-item:active {
+  box-shadow: none;
 }
 html[data-theme="brutal"] button.bg-ink {
   background-color: var(--page-2);
@@ -207,11 +242,11 @@ html[data-theme="brutal"] button:active {
   transform: translate(2px, 2px);
   box-shadow: none;
 }
-html[data-theme="brutal"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+html[data-theme="brutal"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not(.border-0),
 html[data-theme="brutal"] select,
 html[data-theme="brutal"] textarea:not(.nodrag) {
   border: 2px solid #111111;
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
 }
 html[data-theme="brutal"] .wood-frame {
   background: rgb(var(--second-400));
@@ -563,9 +598,9 @@ html[data-theme="journal"] .sticky.paper-texture {
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
   backdrop-filter: blur(20px) saturate(1.8);
 }
+html[data-theme="journal"] { --r-card: 16px; }
 html[data-theme="journal"] .paper-card {
   background: #ffffff;
-  border-radius: 14px;
   box-shadow: none;
 }
 html[data-theme="journal"] .fixed .paper-card {
@@ -575,19 +610,14 @@ html[data-theme="journal"] .fixed .paper-card {
 html[data-theme="journal"] .paper-card[style*="rotate"] {
   transform: none !important;
 }
-html[data-theme="journal"] .tape,
-html[data-theme="journal"] .absolute.bg-ink {
+html[data-theme="journal"] .tape {
   display: none;
 }
 html[data-theme="journal"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not(.border-0),
 html[data-theme="journal"] select,
 html[data-theme="journal"] textarea:not(.nodrag) {
   border-color: #d1d1d6;
-  border-radius: 10px;
-}
-html[data-theme="journal"] button[class*="bg-emerald-"],
-html[data-theme="journal"] a[class*="bg-emerald-"] {
-  border-radius: 10px;
+  border-radius: var(--r-ctl);
 }
 html[data-theme="journal"] .mm-canvas {
   background: #ffffff;

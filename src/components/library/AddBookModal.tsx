@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Book, BookStatus, ReadingPrompts } from "../../types";
 import { searchBooksByTitle, fetchBookByIsbn, type BookSearchResult } from "../../lib/bookSearch";
 import { cleanTitle } from "../../lib/wishEnrich";
+import Sheet from "../common/Sheet";
 import { useLibraryStore } from "../../store/useLibraryStore";
 import { findDuplicate, statusLabel } from "../../lib/bookDup";
 import { fetchReadingPrompts, generateReadingPrompts } from "../../lib/readingPrompts";
@@ -108,11 +109,16 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
   }
 
   function applyResult(result: BookSearchResult) {
-    lastAppliedTitle.current = result.title;
+    // 고른 제목 그대로면 다시 검색하지 않는다 · 아직 오는 중인 검색 결과도 버린다
+    lastAppliedTitle.current = cleanTitle(result.title);
+    searchSeq.current += 1;
+    setSearching(false);
+    setSearchError(null);
+    setDupMsg(null);
     setTitle(cleanTitle(result.title));
     setAuthor(result.author);
     setCoverUrl(result.coverUrl);
-    if (result.pageCount) setPageCount(String(result.pageCount));
+    setPageCount(result.pageCount ? String(result.pageCount) : ""); // 앞서 고른 책의 쪽수가 남지 않게
     setPublisher(result.publisher ?? "");
     setPublishedDate(result.publishedDate ?? "");
     setIsbn(result.isbn ?? "");
@@ -157,18 +163,20 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
     // ISBN으로 페이지수·목차 등 상세 정보 보강 (검색 목록엔 없을 수 있음)
     if (result.isbn) {
       void fetchBookByIsbn(result.isbn).then((detail) => {
-        if (!detail) return;
+        if (!detail || seq !== autoPromptSeq.current) return; // 그새 다른 책을 골랐으면 버린다
         if (detail.pageCount) setPageCount((p) => p || String(detail.pageCount));
         if (detail.publisher) setPublisher((p) => p || detail.publisher!);
         if (detail.publishedDate) setPublishedDate((p) => p || detail.publishedDate!);
         if (detail.toc?.length) setToc(detail.toc);
         if (detail.description) bookMetaRef.current.description = detail.description;
-      });
+      }).catch(() => {});
     }
   }
 
   function handleSubmit() {
     if (!title.trim()) return;
+    const now = new Date().toISOString();
+    const pages = pageCount ? Number(pageCount) : undefined;
     // 읽고 싶은 책은 같은 제목이 이미 있으면 저장하지 않는다
     if (status === "읽고싶음") {
       const dup = findDuplicate(useLibraryStore.getState().books, { title: title.trim(), author: author.trim(), isbn: isbn.trim() || undefined });
@@ -183,13 +191,15 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
       coverUrl,
       bookType,
       // 전자책도 종이책 기준 전체 페이지를 저장해 두고 % → 페이지 환산에 쓴다
-      pageCount: pageCount ? Number(pageCount) : undefined,
+      pageCount: pages,
       publisher: publisher.trim() || undefined,
       publishedDate: publishedDate.trim() || undefined,
       isbn: isbn.trim() || undefined,
       description: bookMetaRef.current.description,
       toc: toc && toc.length ? toc : undefined,
       status,
+      ...(status === "읽는중" ? { startDate: now } : {}),
+      ...(status === "완독" ? { finishDate: now, currentPage: bookType === "전자책" ? 100 : pages } : {}),
       tags: tagsInput
         .split(",")
         .map((t) => t.trim())
@@ -200,15 +210,27 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="paper-card max-h-[90vh] w-80 space-y-3 overflow-y-auto rounded-md p-5">
-        <h2 className="font-serif text-lg text-stone-800">책 추가</h2>
+    <Sheet
+      title="책 추가"
+      onClose={onClose}
+      footer={
+        <>
+          <button onClick={onClose} className="btn btn-secondary flex-1">
+            취소
+          </button>
+          <button onClick={handleSubmit} disabled={!title.trim()} className="btn btn-primary flex-[2]">
+            추가
+          </button>
+        </>
+      }
+    >
         <div>
-          <label className="block text-xs font-medium text-stone-600">제목</label>
-          <div className="mt-1 flex gap-1">
+          <label className="field-label">제목</label>
+          <div className="flex gap-2">
             <input
               autoFocus
-              className="w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field min-w-0 flex-1"
+              placeholder="책 제목을 적으면 찾아 드려요"
               value={title}
               onChange={(e) => { setTitle(e.target.value); setDupMsg(null); }}
               onKeyDown={(e) => {
@@ -221,28 +243,28 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
             <button
               onClick={handleSearch}
               disabled={searching || !title.trim()}
-              className="shrink-0 rounded bg-stone-700 px-2 py-1 text-xs text-white hover:bg-stone-800 disabled:opacity-50"
+              className="btn btn-secondary h-auto shrink-0"
             >
-              {searching ? "검색중…" : "검색"}
+              {searching ? "찾는 중" : "검색"}
             </button>
           </div>
           {searchError && <p className="mt-1 text-xs text-red-500">{searchError}</p>}
           {results.length > 0 && (
-            <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded border border-stone-200 p-1">
+            <ul className="mt-2 max-h-64 divide-y divide-stone-100 overflow-y-auto rounded-[var(--r-ctl)] border border-stone-200">
               {results.map((r, i) => (
                 <li key={i}>
                   <button
                     onClick={() => applyResult(r)}
-                    className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-stone-100"
+                    className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-[13px] active:bg-stone-100"
                   >
                     {r.coverUrl && (
-                      <img src={r.coverUrl} alt={r.title} className="h-8 w-6 shrink-0 object-cover" />
+                      <img src={r.coverUrl} alt={r.title} className="h-14 w-10 shrink-0 rounded-[3px] object-cover" />
                     )}
-                    <span className="truncate">
-                      <span className="font-medium text-stone-800">{r.title}</span>
-                      {r.author && <span className="text-stone-500"> · {r.author}</span>}
-                      {r.publisher && <span className="text-stone-400"> · {r.publisher}</span>}
-                      {r.pageCount ? <span className="text-stone-400"> · {r.pageCount}p</span> : null}
+                    <span className="min-w-0">
+                      <span className="line-clamp-2 font-semibold text-stone-800">{r.title}</span>
+                      <span className="line-clamp-1 text-[12px] text-stone-500">
+                        {[r.author, r.publisher, r.pageCount ? `${r.pageCount}쪽` : ""].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -251,18 +273,18 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
           )}
         </div>
         <div>
-          <label className="block text-xs font-medium text-stone-600">저자</label>
+          <label className="field-label">저자</label>
           <input
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+            className="field w-full"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
           />
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">책 유형</label>
+            <label className="field-label">책 유형</label>
             <select
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={bookType}
               onChange={(e) => setBookType(e.target.value as "종이책" | "전자책")}
             >
@@ -271,9 +293,9 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
             </select>
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">출판일</label>
+            <label className="field-label">출판일</label>
             <input
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={publishedDate}
               onChange={(e) => setPublishedDate(e.target.value)}
               placeholder="2020"
@@ -283,47 +305,47 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
         {/* 페이지 수 · 출판사 한 줄 */}
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">
+            <label className="field-label">
               {bookType === "전자책" ? "전체 페이지(종이책)" : "페이지 수"}
             </label>
             <input
               type="number"
               min={0}
               inputMode="numeric"
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={pageCount}
               onChange={(e) => setPageCount(e.target.value)}
             />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">출판사</label>
+            <label className="field-label">출판사</label>
             <input
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={publisher}
               onChange={(e) => setPublisher(e.target.value)}
             />
           </div>
         </div>
         {bookType === "전자책" && (
-          <p className="-mt-1 text-[11px] text-stone-400">
-            📱 전자책은 진도를 %로 기록하고, 이 페이지 수로 환산해 보여드려요.
+          <p className="-mt-1 text-[12px] text-stone-400">
+            전자책은 진도를 %로 기록하고, 이 페이지 수로 환산해 보여드려요.
           </p>
         )}
         {/* ISBN · 상태 한 줄 */}
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">ISBN</label>
+            <label className="field-label">ISBN</label>
             <input
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={isbn}
               onChange={(e) => setIsbn(e.target.value)}
               placeholder="검색 시 자동 입력"
             />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-stone-600">상태</label>
+            <label className="field-label">상태</label>
             <select
-              className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="field w-full"
               value={status}
               onChange={(e) => setStatus(e.target.value as BookStatus)}
             >
@@ -334,9 +356,9 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium text-stone-600">태그 (쉼표로 구분)</label>
+          <label className="field-label">태그 (쉼표로 구분)</label>
           <input
-            className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+            className="field w-full"
             value={tagsInput}
             onChange={(e) => setTagsInput(e.target.value)}
             placeholder="인문, 소설"
@@ -344,19 +366,19 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
         </div>
         <div>
           <div className="flex items-center justify-between gap-1">
-            <label className="block text-xs font-medium text-stone-600">
+            <label className="field-label">
               서평 기반 질문 3가지
-              {promptsSource === "ai" && <span className="ml-1 text-[10px] text-emerald-600">· AI</span>}
-              {promptsSource === "local" && <span className="ml-1 text-[10px] text-stone-400">· 기본</span>}
+              {promptsSource === "ai" && <span className="ml-1 text-[12px] text-emerald-600">· AI</span>}
+              {promptsSource === "local" && <span className="ml-1 text-[12px] text-stone-400">· 기본</span>}
             </label>
             <div className="flex items-center gap-1">
               {promptHistory.length > 1 && (
-                <div className="flex items-center gap-0.5 text-[11px] text-stone-500">
+                <div className="flex items-center gap-0.5 text-[12px] text-stone-500">
                   <button
                     type="button"
                     onClick={() => setHidx((i) => Math.max(0, i - 1))}
                     disabled={hidx <= 0}
-                    className="rounded px-1 hover:bg-stone-100 disabled:opacity-30"
+                    className="grid h-8 w-8 place-items-center rounded-full active:bg-stone-100 disabled:opacity-30"
                     title="이전 제안"
                   >
                     ◀
@@ -368,7 +390,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
                     type="button"
                     onClick={() => setHidx((i) => Math.min(promptHistory.length - 1, i + 1))}
                     disabled={hidx >= promptHistory.length - 1}
-                    className="rounded px-1 hover:bg-stone-100 disabled:opacity-30"
+                    className="grid h-8 w-8 place-items-center rounded-full active:bg-stone-100 disabled:opacity-30"
                     title="다음 제안"
                   >
                     ▶
@@ -379,7 +401,7 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
                 type="button"
                 onClick={() => suggestPrompts()}
                 disabled={!title.trim() || promptsLoading}
-                className="rounded px-1.5 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
+                className="btn btn-sm btn-text"
               >
                 {promptsLoading
                   ? "생성중…"
@@ -390,12 +412,12 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
             </div>
           </div>
           {promptsError && (
-            <p className="mt-1 text-[11px] text-amber-600">⚠️ {promptsError}</p>
+            <p className="mt-1 text-[12px] text-amber-600">⚠️ {promptsError}</p>
           )}
           {promptsLoading ? (
-            <p className="mt-1 text-[11px] text-emerald-600">AI가 이 책의 서평을 바탕으로 질문을 만들고 있어요…</p>
+            <p className="mt-1 text-[12px] text-emerald-600">AI가 이 책의 서평을 바탕으로 질문을 만들고 있어요…</p>
           ) : prompts ? (
-            <div className="mt-1 space-y-1.5 rounded border border-emerald-100 bg-emerald-50/60 p-2 text-xs text-stone-700">
+            <div className="stat mt-1 space-y-1.5 text-[13px] leading-relaxed text-stone-700">
               {prompts.questions.map((q, i) => (
                 <p key={i}>
                   <span className="mr-1 font-medium text-emerald-800">Q{i + 1}.</span>
@@ -410,28 +432,16 @@ export default function AddBookModal({ onClose, onAdd }: AddBookModalProps) {
               )}
             </div>
           ) : (
-            <p className="mt-1 text-[11px] text-stone-400">
-              책을 검색해 선택하거나 제목 입력 후 '제안 받기'를 누르면 이 책의 서평을 토대로 질문 3가지를 제안해드려요.
+            <p className="mt-1 text-[12px] text-stone-400">
+              책을 검색해 선택하거나 제목 입력 후 ‘AI 질문 받기’를 누르면 이 책의 서평을 토대로 질문 3가지를 제안해드려요.
             </p>
           )}
         </div>
         {dupMsg && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] font-semibold text-red-700">
+          <div role="alert" className="note note-bad font-semibold">
             {dupMsg}
           </div>
         )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button onClick={onClose} className="rounded px-3 py-1 text-sm text-stone-500 hover:bg-stone-100">
-            취소
-          </button>
-          <button
-            onClick={handleSubmit}
-            className="rounded bg-emerald-800 px-3 py-1 text-sm text-white hover:bg-emerald-900"
-          >
-            추가
-          </button>
-        </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

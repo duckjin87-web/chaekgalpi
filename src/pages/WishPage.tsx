@@ -244,19 +244,17 @@ export default function WishPage() {
 
   return (
     <div className="paper-texture min-h-screen px-4 pb-28 pt-4">
-      <header className="mb-3 flex items-end justify-between px-1">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[13px] font-semibold text-stone-500">국립세종도서관 기준</span>
-          <h1 className="font-serif text-[30px] font-extrabold leading-tight tracking-tight text-ink">읽고 싶은 책</h1>
+      <header className="page-head">
+        <div>
+          <span className="page-eyebrow">국립세종도서관 기준</span>
+          <h1 className="page-title">읽고 싶은 책</h1>
         </div>
         <div className="mb-1 flex items-center gap-2">
           {/* 체크한 책 삭제 */}
           <button
             onClick={deletePicked}
             aria-label="체크한 책 삭제"
-            className={`flex h-11 items-center gap-1 rounded-full px-3.5 text-[13px] font-semibold shadow ${
-              picked.length ? "bg-red-600 text-white" : "bg-white text-stone-500"
-            }`}
+            className={`btn btn-sm h-11 rounded-full ${picked.length ? "btn-danger" : "btn-secondary"}`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
@@ -266,7 +264,7 @@ export default function WishPage() {
           <button
             onClick={() => setAdding(true)}
             aria-label="읽고 싶은 책 담기"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-2xl leading-none text-white shadow"
+            className="btn btn-primary h-11 w-11 rounded-full px-0 text-2xl leading-none"
           >
             +
           </button>
@@ -287,7 +285,7 @@ export default function WishPage() {
         <button
           onClick={() => void check(picked)}
           disabled={checking.size > 0 || picked.length === 0}
-          className="h-8 rounded-full bg-white px-3 font-semibold text-stone-700 shadow-sm disabled:opacity-50"
+          className="btn btn-sm btn-primary rounded-full"
         >
           {checking.size > 0 ? "조회 중…" : `↻ 선택 조회${picked.length ? ` (${picked.length})` : ""}`}
         </button>
@@ -296,7 +294,7 @@ export default function WishPage() {
       {/* 조회 조건 + 보기(걸러 보기)를 한 줄에 */}
       <div className="mb-2 flex items-center gap-1.5 px-1 text-xs">
         <span className="whitespace-nowrap font-semibold text-stone-500">조회</span>
-        <div className="flex rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="조회 조건">
+        <div className="seg" role="radiogroup" aria-label="조회 조건">
           {(
             [
               ["all", "전체"],
@@ -309,7 +307,6 @@ export default function WishPage() {
               aria-checked={scope === v}
               onClick={() => changeScope(v)}
               disabled={checking.size > 0}
-              className={`h-7 whitespace-nowrap rounded-full px-2.5 font-semibold ${scope === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
             >
               {label}
             </button>
@@ -326,9 +323,7 @@ export default function WishPage() {
             key={k}
             onClick={() => toggleOnly(k)}
             aria-pressed={only[k]}
-            className={`h-7 whitespace-nowrap rounded-full border px-2.5 font-semibold ${
-              only[k] ? "border-emerald-700 bg-emerald-700 text-white" : "border-stone-300 bg-white text-stone-600"
-            }`}
+            className={`chip px-2.5 ${only[k] ? "chip-on" : ""}`}
           >
             {only[k] ? "✓ " : ""}
             {label}
@@ -348,7 +343,7 @@ export default function WishPage() {
 
       <div className="mb-2 flex items-center gap-2 overflow-x-auto px-1 text-xs [scrollbar-width:none]">
         <span className="whitespace-nowrap font-semibold text-stone-500">정렬</span>
-        <div className="flex flex-none rounded-full bg-stone-200/70 p-0.5" role="radiogroup" aria-label="정렬">
+        <div className="seg flex-none" role="radiogroup" aria-label="정렬">
           {(
             [
               ["recent", "최근 순"],
@@ -362,7 +357,6 @@ export default function WishPage() {
               role="radio"
               aria-checked={sort === v}
               onClick={() => changeSort(v)}
-              className={`h-7 whitespace-nowrap rounded-full px-2.5 font-semibold ${sort === v ? "bg-white text-stone-900 shadow-sm" : "text-stone-500"}`}
             >
               {label}
             </button>
@@ -373,13 +367,13 @@ export default function WishPage() {
       {notice && <p className="mb-2 px-1 text-xs text-emerald-700">{notice}</p>}
 
       {books.length === 0 ? (
-        <div className="paper-card rounded-2xl p-6 text-center text-sm text-stone-500">
+        <div className="paper-card p-6 text-center text-sm text-stone-500">
           아직 담은 책이 없어요.
           <br />
           오른쪽 위 <b>+</b>를 눌러 제목만 적어 두세요.
         </div>
       ) : (
-        <div className="wish-grid-wrap paper-card overflow-auto rounded-2xl">
+        <div className="wish-grid-wrap paper-card overflow-auto">
           <table className="wish-grid w-full whitespace-nowrap text-center">
             {/* 한 화면 폭에 맞춘 열 너비 */}
             <colgroup>
@@ -532,11 +526,11 @@ export default function WishPage() {
       {picking && (
         <div className="sheet-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-black/30" onClick={() => setPicking(null)}>
           <div
-            className="sheet max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-3 shadow-2xl"
+            className="sheet max-h-[80vh] w-full max-w-md overflow-y-auto bg-white px-5 pt-3 shadow-2xl"
             style={{ paddingBottom: "calc(20px + env(safe-area-inset-bottom, 0px))" }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
+            <div className="sheet-grip" />
             <h3 className="text-base font-bold">“{picking.title}” — 어느 책인가요?</h3>
             <ul className="mt-3 flex flex-col gap-2">
               {picking.matchCandidates?.map((c, i) => (
@@ -563,7 +557,7 @@ export default function WishPage() {
                 updateBook(picking.id, { matchCandidates: undefined });
                 setPicking(null);
               }}
-              className="mt-3 h-11 w-full rounded-xl bg-stone-100 text-sm text-stone-600"
+              className="btn btn-secondary mt-3 w-full"
             >
               목록에 없어요 · 제목만 둘게요
             </button>

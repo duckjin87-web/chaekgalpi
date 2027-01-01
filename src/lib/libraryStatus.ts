@@ -32,7 +32,8 @@ export interface BookLibStatus {
 const KEY = "chaekgalpi-lib-status";
 export function loadStatusCache(): Record<string, BookLibStatus> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   } catch {
     return {};
   }

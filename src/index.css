@@ -362,16 +362,16 @@ body {
 
   /* 잉크 네이비 (매거진 포인트 컬러) */
   .text-ink {
-    color: #22335a;
+    color: var(--ink);
   }
   .bg-ink {
-    background-color: #22335a;
+    background-color: var(--ink);
   }
   .bg-ink:hover {
     background-color: #1a2847;
   }
   .border-ink {
-    border-color: #22335a;
+    border-color: var(--ink);
   }
 
   /* 찢긴 종이 가장자리 (장식용 구분선) */
@@ -387,6 +387,80 @@ body {
     box-shadow: 0 3px 5px -3px rgba(70, 58, 38, 0.35);
   }
 }
+
+/* ───────────────────────── 공통 부품 ─────────────────────────
+ * 화면마다 따로 꾸미지 않고 여기 이름을 쓴다. 모서리 · 눌림 · 색은 테마 변수로만 바뀐다.
+ *   --r-card 카드 · --r-ctl 버튼과 입력칸 · --r-sheet 아래에서 올라오는 창 · 대화창
+ */
+:root { --r-card: 14px; --r-ctl: 12px; --r-sheet: 24px; }
+
+.paper-card { border-radius: var(--r-card); }
+
+@layer components {
+  /* 화면 머리 */
+  .page-head { @apply mb-4 flex items-end justify-between gap-3 px-1; }
+  .page-eyebrow { @apply block text-[13px] font-semibold text-stone-500; }
+  .page-title { @apply font-serif text-[30px] font-extrabold leading-tight tracking-tight text-ink; }
+  .section-title { @apply font-serif text-[20px] font-bold leading-snug tracking-tight text-ink; }
+  .card-title { @apply font-serif text-[16px] font-bold leading-snug text-ink; }
+  .helper { @apply text-[12px] leading-relaxed text-stone-500; }
+
+  /* 버튼 — 주(강조색) · 보조(회색) · 위험(빨강) · 글자만 */
+  .btn {
+    @apply inline-flex h-12 items-center justify-center gap-1.5 whitespace-nowrap px-4 text-[15px] font-bold disabled:opacity-40;
+    border-radius: var(--r-ctl);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn-sm { @apply h-9 px-3.5 text-[13px]; border-radius: calc(var(--r-ctl) - 2px); }
+  .btn-primary { @apply bg-emerald-600 text-white; }
+  .btn-secondary { @apply bg-stone-900/[0.06] text-stone-700; }
+  .btn-danger { @apply bg-red-600 text-white; }
+  .btn-text { @apply bg-transparent px-2 text-emerald-700; }
+  .btn-icon { @apply grid h-10 w-10 flex-none place-items-center rounded-full text-stone-600 active:bg-stone-900/[0.08]; }
+
+  /* 고르는 알약 */
+  .chip { @apply inline-flex h-8 flex-none items-center justify-center whitespace-nowrap rounded-full border border-stone-300 bg-white px-3 text-[13px] font-semibold text-stone-600; }
+  .chip-on { @apply border-emerald-600 bg-emerald-600 text-white; }
+
+  /* 하나만 고르는 막대 */
+  .seg { @apply flex rounded-full bg-stone-900/[0.07] p-0.5; }
+  .seg > button { @apply h-8 flex-1 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-stone-500; }
+  .seg > button[aria-checked="true"], .seg > button[aria-selected="true"] { @apply bg-white text-stone-900 shadow-sm; }
+
+  /* 입력칸 */
+  .field { @apply border border-stone-300 bg-white px-3 py-2 text-[16px] text-stone-900 outline-none; border-radius: var(--r-ctl); }
+  .field:focus { border-color: rgb(var(--accent-600)); box-shadow: 0 0 0 3px rgb(var(--accent-600) / .15); }
+  .field-label { @apply mb-1 block text-[13px] font-semibold text-stone-600; }
+
+  /* 안내 상자 */
+  .note { @apply px-3 py-2.5 text-[13px] leading-relaxed; border-radius: var(--r-ctl); }
+  .note-ok { @apply bg-emerald-50 text-emerald-800; }
+  .note-warn { @apply bg-amber-50 text-amber-900; }
+  .note-bad { @apply bg-red-50 text-red-700; }
+
+  /* 숫자 칸 */
+  .stat { @apply bg-stone-900/[0.04] px-3 py-2.5; border-radius: var(--r-ctl); }
+
+  /* 떠 있는 것: 아래에서 올라오는 창 · 가운데 물음 창 · 펼침 메뉴 */
+  .sheet { border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  .sheet-grip { @apply mx-auto mb-3 h-1 w-10 flex-none rounded-full bg-stone-300; }
+  .dialog { @apply bg-white text-stone-800 shadow-2xl; border-radius: var(--r-card); }
+  .menu { @apply overflow-hidden border border-stone-200 bg-white text-[14px] text-stone-800 shadow-xl; border-radius: var(--r-ctl); }
+  .menu > button { @apply flex min-h-[44px] w-full items-center justify-between px-3.5 text-left active:bg-stone-100; }
+  .menu > button + button { @apply border-t border-stone-100; }
+}
+
+/* ─── 읽는 중 커버플로우 ─── */
+.cf-stage { position: relative; isolation: isolate; touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.cf-item { position: absolute; left: 50%; top: 14px; transform-origin: center center; will-change: transform; -webkit-tap-highlight-color: transparent; }
+button.cf-item:not(:disabled) { transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .6s, opacity .4s; }
+button.cf-item:not(:disabled):active { scale: 1; }
+.cf-dragging button.cf-item:not(:disabled) { transition: none; }
+.cf-cover { display: block; overflow: hidden; border-radius: 6px; background: #d6d3d1; box-shadow: 0 14px 26px -10px rgba(0,0,0,.45), 0 2px 5px rgba(0,0,0,.18); }
+.cf-reflect { position: absolute; left: 0; right: 0; top: calc(100% + 3px); height: 34px; overflow: hidden; border-radius: 6px; opacity: .22; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.cf-reflect img { position: absolute; left: 0; top: 0; width: 100%; transform: scaleY(-1); transform-origin: center; }
+@keyframes cf-info { from { opacity: 0; transform: translateY(8px) } }
+.cf-info { animation: cf-info .4s cubic-bezier(.2,.8,.2,1) both }
 
 /* 읽고 싶은 책 표 — 한 화면 폭에 맞춤, 머리글 행 · 체크/책 제목 열 고정 (격자선 없이 옅은 행 구분선만) */
 .wish-grid-wrap {
@@ -449,8 +523,6 @@ button:not(:disabled):active { scale: .96; }
 @keyframes nav-from-left { from { transform: translateX(-36%); opacity: 0 } }
 .slide-from-right { animation: nav-from-right .32s cubic-bezier(.2,.8,.2,1) }
 .slide-from-left { animation: nav-from-left .32s cubic-bezier(.2,.8,.2,1) }
-
-/* 08 펼쳐지는 버튼 */
 
 /* 동작 줄이기 설정이면 움직임 끔 */
 @media (prefers-reduced-motion: reduce) {

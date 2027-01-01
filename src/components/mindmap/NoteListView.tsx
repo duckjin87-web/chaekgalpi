@@ -37,7 +37,7 @@ export default function NoteListView({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={`노드 ${total}개에서 검색`}
-          className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-[15px]"
+          className="field min-w-0 flex-1"
         />
         <button
           onClick={() => setOnlyStar((v) => !v)}
@@ -59,7 +59,7 @@ export default function NoteListView({
             return (
               <div key={n.id} className="mb-1.5 rounded-xl border border-stone-200 bg-white">
                 <button onClick={() => setOpen(full ? null : n.id)} className="flex w-full gap-2.5 px-3 py-2.5 text-left">
-                  <span className={`mt-0.5 flex-none self-start rounded-md px-1.5 text-[11px] font-extrabold ${n.ownPage ? "bg-[#eef1f8] text-[#22335a]" : "bg-stone-100 text-stone-400"}`}>
+                  <span className={`mt-0.5 flex-none self-start rounded-md px-1.5 text-[11px] font-extrabold ${n.ownPage ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-400"}`}>
                     {n.page != null ? (n.ownPage ? `P${n.page}` : `└`) : "·"}
                   </span>
                   <span className={`min-w-0 flex-1 whitespace-pre-wrap text-[13.5px] leading-relaxed text-stone-800 ${full ? "" : "line-clamp-2"}`}>

@@ -135,15 +135,15 @@ export default function ReadingCalendar({ books, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-label="독서 달력"
-        className="paper-texture flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl shadow-2xl sm:rounded-3xl"
+        className="sheet paper-texture flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-stone-200 px-4 py-3">
-          <button onClick={() => move(-1)} aria-label="이전 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+          <button onClick={() => move(-1)} aria-label="이전 달" className="btn-icon text-xl">
             ‹
           </button>
           <div className="flex-1 text-center">
@@ -154,10 +154,10 @@ export default function ReadingCalendar({ books, onClose }: Props) {
               완독 {doneCount}권{showReading ? ` · 읽은 책 ${inMonth.length}권` : ""}
             </div>
           </div>
-          <button onClick={() => move(1)} aria-label="다음 달" className="grid h-9 w-9 place-items-center rounded-full text-stone-600 active:bg-stone-200">
+          <button onClick={() => move(1)} aria-label="다음 달" className="btn-icon text-xl">
             ›
           </button>
-          <button onClick={onClose} aria-label="닫기" className="ml-1 grid h-9 w-9 place-items-center rounded-full text-lg text-stone-500 active:bg-stone-200">
+          <button onClick={onClose} aria-label="닫기" className="btn-icon text-lg">
             ✕
           </button>
         </div>
@@ -166,7 +166,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
           {/* 02 고른 탭 배경이 미끄러져 간다 */}
           {viewInd.style && (
             <span
-              className="absolute top-2 bottom-2 rounded-full bg-stone-900 transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
+              className="absolute top-2 bottom-2 rounded-full bg-emerald-600 transition-[left,width] duration-300 ease-[cubic-bezier(.3,1.3,.4,1)]"
               style={{ left: viewInd.style.left, width: viewInd.style.width }}
             />
           )}
@@ -319,7 +319,7 @@ export default function ReadingCalendar({ books, onClose }: Props) {
                 const days = Math.round((s.end.getTime() - s.start.getTime()) / DAY) + 1;
                 return (
                   <li key={s.book.id}>
-                    <Link to={`/book/${s.book.id}`} className="paper-card flex items-center gap-3 rounded-xl p-2.5">
+                    <Link to={`/book/${s.book.id}`} className="paper-card flex items-center gap-3 p-2.5">
                       <span className="h-11 w-1.5 flex-none rounded-full" style={{ background: colorOf(s.book.id) }} />
                       <div className="h-12 w-8 flex-none overflow-hidden rounded bg-stone-300 shadow">
                         {s.book.coverUrl && <img src={s.book.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />}

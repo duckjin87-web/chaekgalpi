@@ -59,14 +59,14 @@ export default function ThemeSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="sheet-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/30" onClick={onClose}>
       <div
-        className="sheet w-full max-w-md rounded-t-3xl bg-white px-5 pt-3 text-stone-800 shadow-2xl"
+        className="sheet w-full max-w-md bg-white px-5 pt-3 text-stone-800 shadow-2xl"
         style={{ paddingBottom: "calc(20px + env(safe-area-inset-bottom, 0px))" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
+        <div className="sheet-grip" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-bold">테마</h2>
-          <button onClick={onClose} className="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-600">
+          <button onClick={onClose} className="btn btn-sm btn-secondary">
             닫기
           </button>
         </div>

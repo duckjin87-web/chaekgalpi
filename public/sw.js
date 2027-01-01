@@ -1,5 +1,5 @@
 // 책갈피 서비스워커 — 설치형(PWA) 지원 + 앱셸 오프라인 캐시(네트워크 우선)
-const CACHE = "chaekgalpi-v100";
+const CACHE = "chaekgalpi-v101";
 // 책등 이미지 전용 — 바뀌지 않는 자료라 앱 업데이트 때도 지우지 않는다
 const SPINE_CACHE = "chaekgalpi-spines-v1";
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest"];
@@ -50,7 +50,11 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          caches.open(CACHE).then((c) => c.put("/index.html", res.clone())).catch(() => {});
+          // 정상 화면만 저장 (오류 화면이 오프라인 화면으로 굳지 않게). 복사는 넘겨주기 전에 바로.
+          if (res.ok) {
+            const copy = res.clone();
+            e.waitUntil(caches.open(CACHE).then((c) => c.put("/index.html", copy)).catch(() => {}));
+          }
           return res;
         })
         .catch(() => caches.match("/index.html").then((r) => r || Response.error()))
@@ -64,9 +68,10 @@ self.addEventListener("fetch", (e) => {
       (cached) =>
         cached ||
         fetch(req).then((res) => {
-          if (res.ok && url.origin === self.location.origin) {
+          const html = (res.headers.get("content-type") || "").includes("text/html");
+          if (res.ok && !html && url.origin === self.location.origin) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+            e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}));
           }
           return res;
         })

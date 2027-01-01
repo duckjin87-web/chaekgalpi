@@ -453,10 +453,9 @@ body {
 /* ─── 읽는 중 커버플로우 ─── */
 .cf-stage { position: relative; isolation: isolate; touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; }
 .cf-item { position: absolute; left: 50%; top: 14px; transform-origin: center center; will-change: transform; -webkit-tap-highlight-color: transparent; }
-button.cf-item:not(:disabled) { transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .6s, opacity .4s; }
+button.cf-item:not(:disabled) { transition: none; }
 button.cf-item:not(:disabled):active { scale: 1; }
-.cf-dragging button.cf-item:not(:disabled) { transition: none; }
-.cf-cover { display: block; overflow: hidden; border-radius: 6px; background: #d6d3d1; box-shadow: 0 14px 26px -10px rgba(0,0,0,.45), 0 2px 5px rgba(0,0,0,.18); }
+.cf-cover { position: relative; display: block; overflow: hidden; border-radius: 6px; background: #d6d3d1; box-shadow: 0 14px 26px -10px rgba(0,0,0,.45), 0 2px 5px rgba(0,0,0,.18); }
 .cf-reflect { position: absolute; left: 0; right: 0; top: calc(100% + 3px); height: 34px; overflow: hidden; border-radius: 6px; opacity: .22; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
 .cf-reflect img { position: absolute; left: 0; top: 0; width: 100%; transform: scaleY(-1); transform-origin: center; }
 @keyframes cf-info { from { opacity: 0; transform: translateY(8px) } }

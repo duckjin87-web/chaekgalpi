@@ -9,7 +9,9 @@ import { daysReading } from "../../lib/progress";
 const W = 150;
 const H = 216;
 /** 한 권 넘기는 데 끄는 거리 */
-const STEP = 110;
+const STEP = 135;
+/** 제자리를 찾아가는 빠르기 — 작을수록 느긋하다 */
+const EASE = 6;
 
 /** 마지막으로 남긴 한마디 — 독서 메모 · 구절 · 마인드맵 노드 가운데 가장 최근 것 */
 function lastWords(book: Book, map?: MindMap, review?: Review): { text: string; from: string } | null {
@@ -23,7 +25,7 @@ function lastWords(book: Book, map?: MindMap, review?: Review): { text: string; 
   return found.sort((a, b) => b.at - a.at)[0] ?? null;
 }
 
-function Cover({ book }: { book: Book }) {
+function Cover({ book, dim }: { book: Book; dim: number }) {
   const [failed, setFailed] = useState(false);
   const ok = !!book.coverUrl && !failed;
   return (
@@ -37,6 +39,7 @@ function Cover({ book }: { book: Book }) {
             <span className="line-clamp-2 text-[11px] opacity-75">{book.author}</span>
           </span>
         )}
+        <span className="absolute inset-0 bg-black" style={{ opacity: dim }} aria-hidden="true" />
       </span>
       {ok && (
         <span className="cf-reflect" aria-hidden="true">
@@ -65,20 +68,69 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
   const st = useRef<{ x: number; y: number; id: number; mode: "?" | "h" | "v"; from: number; lastX: number; lastT: number; v: number } | null>(null);
   const moved = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const raf = useRef(0);
+  /** 손을 뗀 뒤 미끄러지는 중 */
+  const [gliding, setGliding] = useState(false);
 
   const pos = drag ?? index;
+  const posRef = useRef(pos);
+  posRef.current = pos;
   const near = Math.max(0, Math.min(n - 1, Math.round(pos)));
-  const book = books[near];
-  const go = (i: number) => setCenterId(books[Math.max(0, Math.min(n - 1, i))].id);
+  // 미끄러지는 동안 지나치는 책마다 글이 바뀌면 어지러우니, 도착할 책을 미리 보여 준다
+  const book = books[gliding ? index : near];
+
+  function stopGlide() {
+    cancelAnimationFrame(raf.current);
+    setGliding(false);
+  }
+  /** 손가락 속도(권/초)를 그대로 이어받아, 튕기지 않고 서서히 멈춘다 */
+  function go(i: number, speed = 0) {
+    const target = Math.max(0, Math.min(n - 1, i));
+    setCenterId(books[target].id);
+    cancelAnimationFrame(raf.current);
+    let d = posRef.current - target;
+    if ((!d && !speed) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setGliding(false);
+      setDrag(null);
+      return;
+    }
+    let v = speed;
+    let last = performance.now();
+    setDrag(posRef.current);
+    setGliding(true);
+    const frame = (now: number) => {
+      const dt = Math.min(0.04, Math.max(0, now - last) / 1000);
+      last = now;
+      const k = (v + EASE * d) * dt;
+      const e = Math.exp(-EASE * dt);
+      v = (v - EASE * k) * e;
+      d = (d + k) * e;
+      if (Math.abs(d) < 0.002 && Math.abs(v) < 0.02) {
+        setDrag(null);
+        setGliding(false);
+        return;
+      }
+      setDrag(target + d);
+      raf.current = requestAnimationFrame(frame);
+    };
+    raf.current = requestAnimationFrame(frame);
+  }
+  const goRef = useRef(go);
+  goRef.current = go;
 
   // 끄는 도중 전화 · 알림 등으로 손 떼기를 못 받아도 멈춘 채 남지 않게
   useEffect(() => {
     const reset = () => {
+      if (!st.current) return;
+      const from = st.current.from;
       st.current = null;
-      setDrag(null);
+      goRef.current(Math.round(from));
     };
     window.addEventListener("blur", reset);
-    return () => window.removeEventListener("blur", reset);
+    return () => {
+      cancelAnimationFrame(raf.current);
+      window.removeEventListener("blur", reset);
+    };
   }, []);
 
   const info = useMemo(() => {
@@ -95,7 +147,7 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     moved.current = false;
     if (n < 2) return;
-    st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: "?", from: index, lastX: e.clientX, lastT: performance.now(), v: 0 };
+    st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: "?", from: pos, lastX: e.clientX, lastT: performance.now(), v: 0 };
   }
   function onMove(e: React.PointerEvent) {
     const s = st.current;
@@ -105,12 +157,15 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
     if (s.mode === "?") {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       s.mode = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      if (s.mode === "h") stopGlide(); // 미끄러지는 중에 다시 잡으면 그 자리에서 이어서
+      if (s.mode === "h") s.from = posRef.current + dx / STEP;
       if (s.mode === "h") stageRef.current?.setPointerCapture(e.pointerId);
     }
     if (s.mode !== "h") return;
     moved.current = true;
     const now = performance.now();
-    s.v = (e.clientX - s.lastX) / Math.max(1, now - s.lastT);
+    // 마지막 한 점만 보면 들쭉날쭉해서 조금씩 섞는다
+    s.v = s.v * 0.6 + ((e.clientX - s.lastX) / Math.max(1, now - s.lastT)) * 0.4;
     s.lastX = e.clientX;
     s.lastT = now;
     let p = s.from - dx / STEP;
@@ -123,11 +178,11 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
     const s = st.current;
     st.current = null;
     if (!s || s.mode !== "h") return;
-    let p = drag ?? index;
+    const p = posRef.current;
     // 손을 멈췄다 뗐으면 그 자리, 튕기듯 뗐으면 그만큼 더 간다
-    if (performance.now() - s.lastT < 80 && Math.abs(s.v) > 0.5) p -= s.v * 1.2;
-    go(Math.round(p));
-    setDrag(null);
+    const v = performance.now() - s.lastT < 80 ? s.v : 0;
+    const speed = Math.max(-9, Math.min(9, (-v * 1000) / STEP));
+    go(Math.round(p + (Math.abs(v) > 0.3 ? speed * 0.22 : 0)), speed);
     if (stageRef.current?.hasPointerCapture(e.pointerId)) stageRef.current.releasePointerCapture(e.pointerId);
   }
 
@@ -142,14 +197,15 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
         role="listbox"
         aria-label="읽는 중인 책 — 좌우로 넘겨 고르기"
         tabIndex={0}
-        className={`cf-stage -mx-5 outline-none ${drag !== null ? "cf-dragging" : ""}`}
+        className="cf-stage -mx-5 outline-none"
         style={{ height: H + 54 }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={() => {
+          const s = st.current;
           st.current = null;
-          setDrag(null);
+          if (s?.mode === "h") go(Math.round(posRef.current));
         }}
         // 표지 그림의 기본 끌기가 넘기기를 끊지 않게
         onDragStart={(e) => e.preventDefault()}
@@ -168,9 +224,11 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
           const d = i - pos;
           const a = Math.abs(d);
           if (a > 4) return null;
-          const x = a < 1 ? d * 92 : Math.sign(d) * (92 + (a - 1) * 46);
-          const ry = -Math.max(-1, Math.min(1, d)) * 52;
-          const z = -Math.min(a, 1) * 130 - Math.max(0, a - 1) * 60;
+          // 가운데↔옆 자리가 꺾임 없이 이어지는 곡선
+          const s = Math.sign(d);
+          const x = a < 1 ? s * (138 * a - 46 * a * a) : s * (92 + (a - 1) * 46);
+          const ry = -s * 52 * (a < 1 ? 2 * a - a * a : 1);
+          const z = a < 1 ? -330 * a * a + 200 * a * a * a : -130 - (a - 1) * 60;
           const center = i === near;
           return (
             <button
@@ -191,12 +249,11 @@ export default function ReadingCoverflow({ books }: { books: Book[] }) {
                 marginLeft: -W / 2,
                 transform: `perspective(700px) translateX(${x}px) translateZ(${z}px) rotateY(${ry}deg)`,
                 zIndex: 100 - Math.round(a * 10),
-                filter: `brightness(${1 - Math.min(a, 2) * 0.22})`,
-                opacity: a > 2.6 ? 0 : 1,
-                pointerEvents: a > 2.6 ? "none" : "auto",
+                opacity: Math.max(0, Math.min(1, 3.2 - a)),
+                pointerEvents: a > 2.8 ? "none" : "auto",
               }}
             >
-              <Cover book={b} />
+              <Cover book={b} dim={Math.min(a, 2) * 0.22} />
             </button>
           );
         })}
